@@ -135,6 +135,10 @@ ArmPlay isn't affiliated with or endorsed by any console maker, emulator, Steam/
 
 ## License
 
+Copyright (C) 2026 [holmwy123](https://github.com/holmwy123), the original creator of ArmPlay.
+
 GPL-3.0: you can use, change and share it; anything you share that is built on it must also be open source under the GPL. See [LICENSE](LICENSE).
+
+**Credit required:** if you share ArmPlay or a version built from it (a fork, a repo, a release), you must credit holmwy123 as the original creator, with a link to this repository, in your README or project page (and in the app's about/credits screen if it has one). This is an additional term under GPL-3.0 section 7(b); see [NOTICE](NOTICE).
 
 Third-party code keeps its own license: LibADB Android (GPL-3.0-or-later / Apache-2.0) and Conscrypt (Apache-2.0).
