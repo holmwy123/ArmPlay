@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- read your ROM folders (and hand single files to emulators) -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- see which emulators and games are installed -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- box art -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- the status corner: Wi-Fi and phone signal, and (if you allow it) 5G / 4G -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- the wireless-debugging helper: the pairing code is typed into a notification; once connected ArmPlay gives itself
+         permission to switch Wireless debugging back on after a restart and to keep the Home button helper on -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- the controller's battery, as the phone's Bluetooth settings show it -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- optional "Where you play" in recaps: only roughly (about a kilometre), only if you switch it on -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- play time: how long each game (or emulator) was on screen, from Android's own records. You switch it on in Settings -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <application
+        android:label="ArmPlay"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/ArmPlay"
+        android:largeHeap="false"
+        android:hardwareAccelerated="true"
+        android:supportsRtl="false"
+        android:appCategory="game"
+        android:isGame="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustNothing">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- can be your phone's home screen (Settings > Apps > Default apps > Home app) -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- mini notifications while you play (only if you give it Notification access) -->
+        <service
+            android:name=".NoteListener"
+            android:exported="true"
+            android:label="ArmPlay mini notifications"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- the pairing code typed into ArmPlay's notification -->
+        <receiver android:name=".PairReceiver" android:exported="false" />
+
+        <!-- the other screen (TV, monitor or a handheld's second screen) when ArmPlay itself is on the second screen -->
+        <activity
+            android:name=".BannerActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
+
+        <!-- lends a single game file to an emulator for the moment it starts (like ES-DE does) -->
+        <provider
+            android:name=".GameFileProvider"
+            android:authorities="com.armplay.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- the controller's Home button opens ArmPlay from anywhere -->
+        <service
+            android:name=".HomeButtonService"
+            android:exported="false"
+            android:label="ArmPlay Home button"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_button_service" />
+        </service>
+    </application>
+</manifest>

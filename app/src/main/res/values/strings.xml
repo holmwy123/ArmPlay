@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_service_desc">Lets the Home button on your controller open ArmPlay from anywhere, even inside a game, and lets you turn the controller into a mouse (hold Select + Start). ArmPlay doesn\'t read your screen or anything you type.</string>
+</resources>

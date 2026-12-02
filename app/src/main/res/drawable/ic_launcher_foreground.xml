@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ArmPlay logo: a phone-shaped rounded rectangle with a d-pad and two buttons cut out -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.82" android:scaleY="0.82" android:pivotX="54" android:pivotY="54">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M33,36.6 L75,36.6 A9,9 0 0 1 84,45.6 L84,62.4 A9,9 0 0 1 75,71.4 L33,71.4 A9,9 0 0 1 24,62.4 L24,45.6 A9,9 0 0 1 33,36.6 Z
+        M30.4,50.1 L36.3,50.1 L36.3,43.2 L44.1,43.2 L44.1,50.1 L50.4,50.1 L50.4,57.9 L44.1,57.9 L44.1,64.8 L36.3,64.8 L36.3,57.9 L30.4,57.9 Z
+        M61.5,49.2 a3.9,3.9 0 1,0 7.8,0 a3.9,3.9 0 1,0 -7.8,0 Z
+        M69.3,57.6 a3.9,3.9 0 1,0 7.8,0 a3.9,3.9 0 1,0 -7.8,0 Z" />
+    </group>
+</vector>
