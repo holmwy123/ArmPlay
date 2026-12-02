@@ -111,12 +111,22 @@ object Prefs {
     fun loadStats(g: Game) {
         g.lastPlayed = p.getLong("last:${g.id}", 0)
         g.minutes = p.getInt("min:${g.id}", 0)
+        // the session history knows when you last played even if the "last played" number itself went missing
+        // (after a restore, say): so Home still puts what you played most recently on the left
+        val ss = Sessions.list(g)
+        if (ss.isNotEmpty()) {
+            val newest = ss.maxOf { it.start }
+            if (newest > g.lastPlayed) g.lastPlayed = newest
+            if (g.minutes == 0) g.minutes = ss.sumOf { it.minutes }
+        }
         g.favorite = p.getBoolean("fav:${g.id}", false)
         g.hidden = p.getBoolean("hid:${g.id}", false)
     }
-    fun saveStats(g: Game) = p.edit()
-        .putLong("last:${g.id}", g.lastPlayed).putInt("min:${g.id}", g.minutes)
-        .putBoolean("fav:${g.id}", g.favorite).putBoolean("hid:${g.id}", g.hidden).apply()
+    fun saveStats(g: Game) {
+        if (Backup.restoring) return          // while a backup is coming in, nothing in memory may write over it
+        p.edit().putLong("last:${g.id}", g.lastPlayed).putInt("min:${g.id}", g.minutes)
+            .putBoolean("fav:${g.id}", g.favorite).putBoolean("hid:${g.id}", g.hidden).apply()
+    }
 
     /** games you removed from ArmPlay (the files and apps themselves are left alone): id -> name, so they can be put back */
     fun removed(): Map<String, String> = try {

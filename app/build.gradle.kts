@@ -11,8 +11,8 @@ android {
         applicationId = "com.armplay"
         minSdk = 30
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.14"
+        versionCode = 16
+        versionName = "1.15"
     }
 
     buildTypes {

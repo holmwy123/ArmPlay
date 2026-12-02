@@ -20,6 +20,7 @@ import java.util.zip.ZipOutputStream
  * DroidDeck folder permission and the "currently playing" state. You set those up again (a few taps).
  */
 object Backup {
+    @Volatile var restoring = false
     private val SKIP_PREFIX = listOf("live:", "upd")
     private val SKIP = setOf("adbPaired", "ddTree", "playing", "playingPkg", "pcLaunchAt")
     private fun skip(k: String) = k in SKIP || SKIP_PREFIX.any { k.startsWith(it) }
@@ -57,6 +58,10 @@ object Backup {
 
     /** returns the number of settings restored, or -1 if that isn't an ArmPlay backup */
     fun import(ctx: Context, inp: InputStream): Int {
+        restoring = true
+        try { return importNow(ctx, inp) } catch (e: Exception) { restoring = false; throw e }
+    }
+    private fun importNow(ctx: Context, inp: InputStream): Int {
         val art = artDir(ctx).apply { mkdirs() }
         val root = art.canonicalPath + File.separator
         var prefs: JSONArray? = null
@@ -75,7 +80,7 @@ object Backup {
                 }
             }
         }
-        val p = prefs ?: return -1
+        val p = prefs ?: run { restoring = false; return -1 }
         val ed = Prefs.p.edit()
         var n = 0
         for (i in 0 until p.length()) {
