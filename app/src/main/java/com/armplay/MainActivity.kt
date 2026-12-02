@@ -54,6 +54,7 @@ class MainActivity : Activity() {
         Art.onArt = { view.kick() }
         Retro.init(this); Retro.onChange = { view.kick() }
         Adb.init(this); Adb.onChange = { view.kick() }
+        Updates.init(this); Updates.onChange = { view.kick() }; Updates.say = { view.toast(it) }; Updates.checkIfDue(this)
         // the controller's battery over Bluetooth (as the phone's settings show it) needs "Nearby devices": asked once
         if (!Bt.allowed(this) && !Prefs.p.getBoolean("askedBt", false)) {
             Prefs.p.edit().putBoolean("askedBt", true).apply()

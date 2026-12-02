@@ -81,7 +81,8 @@ class LauncherView(private val act: MainActivity) : View(act) {
 
     // menus (settings, game options, pickers) are a stack of simple lists
     private class Item(val label: String, val value: (() -> String?)? = null, val sub: String? = null,
-                       val left: (() -> Unit)? = null, val right: (() -> Unit)? = null, val pick: (() -> Unit)? = null)
+                       val left: (() -> Unit)? = null, val right: (() -> Unit)? = null, val pick: (() -> Unit)? = null,
+                       val dot: (() -> Boolean)? = null)   // dot: a yellow dot on the tile (something new)
     private class Menu(val title: String, val items: List<Item>) { var sel = 0; var top = 0f; var topTarget = 0f; var follow = true }  // follow: keep the selected row in view (controller); off while you scroll with a finger
     private val menus = ArrayList<Menu>()
     private var menuA = 0f
@@ -533,6 +534,7 @@ class LauncherView(private val act: MainActivity) : View(act) {
         val gx = W - topEdge() - 13 * u
         tabRects[2].set(gx - 18 * u, cy - 18 * u, gx + 18 * u, cy + 18 * u)
         drawGear(c, gx, cy, 11 * u)
+        if (Updates.available()) dot(c, gx + 9 * u, cy - 9 * u, 5 * u)       // a new version of ArmPlay is out
         if (zone == 0 && topSel == 2 && menus.isEmpty()) outline(c, tabRects[2], 18 * u)
         // the same icons the quick menu shows (shared drawing), with a plane in place of the signal in airplane mode
         val st = StatusIcons.Status().also {
@@ -662,6 +664,12 @@ class LauncherView(private val act: MainActivity) : View(act) {
         c.drawCircle(cx + s * 0.38f, cy - s * 0.16f, s * 0.13f, fill)
         c.drawCircle(cx + s * 0.64f, cy + s * 0.12f, s * 0.13f, fill)
         fill.color = Color.WHITE
+    }
+
+    /** the yellow "something new" dot (with a thin dark rim so it shows on any background) */
+    private fun dot(c: Canvas, x: Float, y: Float, r: Float) {
+        fill.color = 0xFF14141C.toInt(); c.drawCircle(x, y, r + 1.8f * u, fill)
+        fill.color = 0xFFFFC83D.toInt(); c.drawCircle(x, y, r, fill)
     }
 
     // WinPlay's gear: eight rounded teeth on a solid ring with a hole (one path, made once per size)
@@ -1488,6 +1496,8 @@ class LauncherView(private val act: MainActivity) : View(act) {
                 left = { Prefs.sort = (Prefs.sort + 2) % 3; rebuild() }, right = { cycleSort() }, pick = { cycleSort() }),
             Item("Home button setup", { if (act.homeButtonOn()) "On" else "Off" },
                 sub = "So the controller\u2019s Home button opens ArmPlay from any game", pick = { openHomeSetup() }),
+            Item("App update", { Updates.label() }, sub = "Checks GitHub for a newer ArmPlay now and then; a yellow dot shows when there is one",
+                pick = { Updates.tap(context) }, dot = { Updates.available() }),
             Item("Wireless debugging helper", { Adb.label() },
                 sub = when (Adb.state) {
                     Adb.State.CONNECTED -> "FPS, airplane mode, closing games, and the Home button always working"
@@ -1601,7 +1611,7 @@ class LauncherView(private val act: MainActivity) : View(act) {
             "Achievements" to pick("RetroAchievements username", "RetroAchievements key", "Check sign-in", "Achievement pop-ups", "Where you play", "Forget my places"),
             "Controller" to pick("Rumble", "Rumble strength", "Use controller rumble", "Mouse mode", "Pointer speed", "Screenshot", "Home button setup"),
             "Screens" to pick("Second screen", "Games open on", "Show the game on it", "Move ArmPlay to the other screen"),
-            "Phone" to pick("Wireless debugging helper", "Quick menu", "Performance display", "Volume", "Mini notifications", "Check FPS", "ArmPlay\u2019s memory", "Use as Home screen", "Home button setup", "ArmPlay "),
+            "Phone" to pick("App update", "Wireless debugging helper", "Quick menu", "Performance display", "Volume", "Mini notifications", "Check FPS", "ArmPlay\u2019s memory", "Use as Home screen", "Home button setup", "ArmPlay "),
         )).also { it.cat = keep }
         rumble(Fx.CLICK); kick()
     }
@@ -1643,6 +1653,7 @@ class LauncherView(private val act: MainActivity) : View(act) {
             if (i == p.cat && p.col == 0 && padMode && menus.isEmpty()) accentRing(c, rf, 18 * u, 2.5f * u, false)
             txt.textSize = 15 * u; txt.color = if (i == p.cat) Color.WHITE else 0xA6FFFFFF.toInt()
             c.drawText(cat.first, edge + 8 * u, y + 23.5f * u, txt)
+            if (cat.second.any { it.dot?.invoke() == true }) dot(c, edge + 8 * u + txt.measureText(cat.first) + 10 * u, y + 13 * u, 4 * u)
         }
         txt.color = Color.WHITE
         // tiles
@@ -1666,6 +1677,7 @@ class LauncherView(private val act: MainActivity) : View(act) {
             if (on && padMode && menus.isEmpty()) { rf.set(x - 2.5f * u, y - 2.5f * u, x + tw + 2.5f * u, y + th + 2.5f * u); accentRing(c, rf, 16.5f * u, 2.6f * u, false) }
             val v = it.value?.invoke()
             val active = it.pick != null || it.right != null
+            if (it.dot?.invoke() == true) dot(c, x + tw - 14 * u, y + 14 * u, 5 * u)
             txt.textSize = 14 * u; txt.color = if (active) Color.WHITE else 0xB3FFFFFF.toInt()
             c.drawText(ellipsize(it.label, txt, tw - (if (it.left != null) 44 else 26) * u), x + 13 * u, y + 23 * u, txt)
             val line2 = v ?: it.sub
