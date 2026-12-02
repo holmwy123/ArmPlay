@@ -15,12 +15,30 @@ android {
         versionName = "1.15"
     }
 
+    // Your own signing key, kept OUT of the project: put these four lines in  C:\Users\<you>\.gradle\gradle.properties
+    //   ARMPLAY_STORE_FILE=D:/My Apps/ArmPlay/armplay.jks
+    //   ARMPLAY_STORE_PASSWORD=...   ARMPLAY_KEY_ALIAS=armplay   ARMPLAY_KEY_PASSWORD=...
+    // With them, Run from Android Studio and the release build are signed with the same key, so each installs over the other.
+    // Without them (anyone else building ArmPlay) everything is signed with Android Studio's debug key.
+    val ksFile = providers.gradleProperty("ARMPLAY_STORE_FILE").orNull
+    signingConfigs {
+        if (ksFile != null) create("armplay") {
+            storeFile = file(ksFile)
+            storePassword = providers.gradleProperty("ARMPLAY_STORE_PASSWORD").orNull
+            keyAlias = providers.gradleProperty("ARMPLAY_KEY_ALIAS").orNull ?: "armplay"
+            keyPassword = providers.gradleProperty("ARMPLAY_KEY_PASSWORD").orNull ?: storePassword
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("armplay")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")   // installable straight from Android Studio
+            signingConfig = signingConfigs.findByName("armplay") ?: signingConfigs.getByName("debug")   // installable straight from Android Studio
         }
     }
     compileOptions {
