@@ -1496,6 +1496,10 @@ class LauncherView(private val act: MainActivity) : View(act) {
                 left = { Prefs.sort = (Prefs.sort + 2) % 3; rebuild() }, right = { cycleSort() }, pick = { cycleSort() }),
             Item("Home button setup", { if (act.homeButtonOn()) "On" else "Off" },
                 sub = "So the controller\u2019s Home button opens ArmPlay from any game", pick = { openHomeSetup() }),
+            Item("Back up settings and art", sub = "Saves everything you set up (settings, history, covers) as one file you choose where to keep",
+                pick = { act.exportBackup() }),
+            Item("Restore from backup", sub = "Brings it all back after reinstalling ArmPlay. ArmPlay restarts when it\u2019s done",
+                pick = { act.importBackup() }),
             Item("App update", { Updates.label() }, sub = "Checks GitHub for a newer ArmPlay now and then; a yellow dot shows when there is one",
                 pick = { Updates.tap(context) }, dot = { Updates.available() }),
             Item("Wireless debugging helper", { Adb.label() },
@@ -1611,7 +1615,7 @@ class LauncherView(private val act: MainActivity) : View(act) {
             "Achievements" to pick("RetroAchievements username", "RetroAchievements key", "Check sign-in", "Achievement pop-ups", "Where you play", "Forget my places"),
             "Controller" to pick("Rumble", "Rumble strength", "Use controller rumble", "Mouse mode", "Pointer speed", "Screenshot", "Home button setup"),
             "Screens" to pick("Second screen", "Games open on", "Show the game on it", "Move ArmPlay to the other screen"),
-            "Phone" to pick("App update", "Wireless debugging helper", "Quick menu", "Performance display", "Volume", "Mini notifications", "Check FPS", "ArmPlay\u2019s memory", "Use as Home screen", "Home button setup", "ArmPlay "),
+            "Phone" to pick("Back up settings and art", "Restore from backup", "App update", "Wireless debugging helper", "Quick menu", "Performance display", "Volume", "Mini notifications", "Check FPS", "ArmPlay\u2019s memory", "Use as Home screen", "Home button setup", "ArmPlay "),
         )).also { it.cat = keep }
         rumble(Fx.CLICK); kick()
     }

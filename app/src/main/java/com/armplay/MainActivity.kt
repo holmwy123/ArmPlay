@@ -33,6 +33,8 @@ class MainActivity : Activity() {
         private const val REQ_BT = 12
         private const val REQ_DD = 13
         private const val REQ_DD_PICK = 14
+        private const val REQ_BACKUP_OUT = 15
+        private const val REQ_BACKUP_IN = 16
     }
 
     lateinit var view: LauncherView
@@ -392,6 +394,29 @@ class MainActivity : Activity() {
             }
             return
         }
+        if (requestCode == REQ_BACKUP_OUT || requestCode == REQ_BACKUP_IN) {
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) return
+            val out = requestCode == REQ_BACKUP_OUT
+            view.toast(if (out) "Saving your backup\u2026" else "Restoring\u2026")
+            bg.execute {
+                var msg: String; var restart = false
+                try {
+                    if (out) {
+                        val n = contentResolver.openOutputStream(uri)!!.use { Backup.export(this, it) }
+                        msg = "Backup saved: your settings and $n pictures"
+                    } else {
+                        val n = contentResolver.openInputStream(uri)!!.use { Backup.import(this, it) }
+                        if (n < 0) msg = "That isn\u2019t an ArmPlay backup" else { msg = "Restored $n settings. ArmPlay closes now: open it again"; restart = true }
+                    }
+                } catch (e: Exception) { msg = "Couldn\u2019t " + (if (out) "save" else "restore") + " the backup: " + (e.message ?: "try again") }
+                main.post {
+                    view.toast(msg)
+                    if (restart) main.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 1800)   // starts fresh, reading everything restored
+                }
+            }
+            return
+        }
         if (requestCode == REQ_DD_PICK) {
             if (resultCode != RESULT_OK || data == null) return
             @Suppress("DEPRECATION") val sc = data.getParcelableExtra<Intent>(Intent.EXTRA_SHORTCUT_INTENT)
@@ -553,6 +578,16 @@ class MainActivity : Activity() {
         try { startActivityForResult(i, REQ_DD) } catch (_: Exception) { view.toast("No folder picker on this phone") }
     }
     /** Settings > Library > Add a DroidDeck game: DroidDeck\u2019s own game list opens; tap a game and it comes into ArmPlay */
+    /** Settings > Phone > Back up / Restore: one zip with your settings, history and art */
+    fun exportBackup() {
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
+            .putExtra(Intent.EXTRA_TITLE, "ArmPlay-backup.zip")
+        try { startActivityForResult(i, REQ_BACKUP_OUT) } catch (_: Exception) { view.toast("No file picker on this phone") }
+    }
+    fun importBackup() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try { startActivityForResult(i, REQ_BACKUP_IN) } catch (_: Exception) { view.toast("No file picker on this phone") }
+    }
     fun pickDroidDeckGame() {
         val i = Intent(Intent.ACTION_CREATE_SHORTCUT).setPackage("com.droiddeck.launcher")
         view.toast("Tap a game in DroidDeck")
