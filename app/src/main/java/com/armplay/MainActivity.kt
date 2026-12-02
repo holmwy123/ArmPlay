@@ -54,7 +54,7 @@ class MainActivity : Activity() {
         Art.onArt = { view.kick() }
         Retro.init(this); Retro.onChange = { view.kick() }
         Adb.init(this); Adb.onChange = { view.kick() }
-        Updates.init(this); Updates.onChange = { view.kick() }; Updates.say = { view.toast(it) }; Updates.checkIfDue(this)
+        Updates.init(this); Updates.onChange = { view.kick() }; Updates.say = { view.toast(it) }; Updates.checkIfDue(this, 3600_000L)
         // the controller's battery over Bluetooth (as the phone's settings show it) needs "Nearby devices": asked once
         if (!Bt.allowed(this) && !Prefs.p.getBoolean("askedBt", false)) {
             Prefs.p.edit().putBoolean("askedBt", true).apply()
@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumedAt = android.os.SystemClock.uptimeMillis()
+        Updates.checkIfDue(this)
         // back from a game: save the session (time played, battery, temperature, achievements).
         // Only one game is "playing": if you came back with the Home button it's still open behind ArmPlay;
         // if ArmPlay simply came back on its own, the game was closed.

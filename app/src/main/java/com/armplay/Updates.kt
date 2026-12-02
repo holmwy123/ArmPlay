@@ -22,7 +22,7 @@ import java.security.MessageDigest
  */
 object Updates {
     private const val API = "https://api.github.com/repos/holmwy123/armplay/releases/latest"
-    private const val EVERY_MS = 12L * 3600 * 1000
+    private const val EVERY_MS = 6L * 3600 * 1000          // the same rhythm as WinPlay: at start-up, then every 6 hours while it is open
 
     @Volatile var tag: String? = null            // a newer version than this one, e.g. "1.13" (null = none known)
     @Volatile private var url: String? = null
@@ -59,8 +59,8 @@ object Updates {
         checked = Prefs.p.getLong("updLast", 0) > 0
     }
 
-    /** at start-up: look at most every 12 hours */
-    fun checkIfDue(ctx: Context) { if (System.currentTimeMillis() - Prefs.p.getLong("updLast", 0) > EVERY_MS) check(ctx, false) }
+    /** look if the last look was long enough ago: at start-up (an hour apart at the most), and when you come back after 6 hours */
+    fun checkIfDue(ctx: Context, gap: Long = EVERY_MS) { if (System.currentTimeMillis() - Prefs.p.getLong("updLast", 0) > gap) check(ctx, false) }
 
     fun check(ctx: Context, manual: Boolean) {
         if (busy.isNotEmpty()) return
