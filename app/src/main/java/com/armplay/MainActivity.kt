@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         private const val REQ_PLACE = 11
         private const val REQ_BT = 12
         private const val REQ_DD = 13
+        private const val REQ_DD_PICK = 14
     }
 
     lateinit var view: LauncherView
@@ -389,6 +390,16 @@ class MainActivity : Activity() {
             }
             return
         }
+        if (requestCode == REQ_DD_PICK) {
+            if (resultCode != RESULT_OK || data == null) return
+            @Suppress("DEPRECATION") val sc = data.getParcelableExtra<Intent>(Intent.EXTRA_SHORTCUT_INTENT)
+            val link = sc?.data ?: data.data
+            val id = link?.pathSegments?.lastOrNull() ?: link?.lastPathSegment
+            val name = data.getStringExtra(Intent.EXTRA_SHORTCUT_NAME) ?: sc?.getStringExtra(Intent.EXTRA_SHORTCUT_NAME)
+            if (id.isNullOrBlank()) { view.toast("DroidDeck didn\u2019t say which game that was"); return }
+            DroidDeck.addPicked(id, name ?: "DroidDeck game $id")
+            view.toast("Added ${name ?: "the game"}"); rescan(); return
+        }
         if (requestCode == REQ_DD) {
             val uri = data?.data
             if (resultCode != RESULT_OK || uri == null) return
@@ -538,6 +549,12 @@ class MainActivity : Activity() {
             .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildRootUri(DroidDeck.AUTHORITY, "app"))
         view.toast("Pick DroidDeck, then tap \u201CUse this folder\u201D")
         try { startActivityForResult(i, REQ_DD) } catch (_: Exception) { view.toast("No folder picker on this phone") }
+    }
+    /** Settings > Library > Add a DroidDeck game: DroidDeck\u2019s own game list opens; tap a game and it comes into ArmPlay */
+    fun pickDroidDeckGame() {
+        val i = Intent(Intent.ACTION_CREATE_SHORTCUT).setPackage("com.droiddeck.launcher")
+        view.toast("Tap a game in DroidDeck")
+        try { startActivityForResult(i, REQ_DD_PICK) } catch (_: Exception) { view.toast("This version of DroidDeck can\u2019t pick games") }
     }
     fun openUsageAccess() {
         try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName"))) }

@@ -151,6 +151,14 @@ object DroidDeck {
     const val AUTHORITY = "com.droiddeck.launcher.documents"
     fun connected() = Prefs.p.getString("ddTree", null) != null
 
+    /** games chosen in DroidDeck\u2019s own game picker (its \u201Ccreate shortcut\u201D screen): launch id -> name */
+    fun picked(): List<Pair<String, String>> =
+        (Prefs.p.getString("ddPicked", "") ?: "").lines().filter { it.contains('\t') }.map { it.substringBefore('\t') to it.substringAfter('\t') }
+    fun addPicked(id: String, name: String) {
+        val all = picked().filter { it.first != id } + (id to name)
+        Prefs.p.edit().putString("ddPicked", all.joinToString("\n") { it.first + "\t" + it.second.replace('\t', ' ').replace('\n', ' ') }).apply()
+    }
+
     /** what the last look found (Settings > Library > "Check DroidDeck") */
     @Volatile var report: List<String> = emptyList()
 
@@ -176,6 +184,15 @@ object DroidDeck {
             val gid = "dd:$id"
             if (have.add(gid)) { out.add(Game(gid, name, "steam", titleId = id)); Prefs.setEmuOverride(gid, Emus.DROIDDECK.id); n++ }
         }
+        for ((id, name) in picked()) {                           // games you picked through DroidDeck itself (Settings > Library > Add a DroidDeck game)
+            val num = id.toIntOrNull()
+            val gid = if (num != null) "steam:$num" else "dd:$id"
+            if (have.add(gid)) {
+                out.add(if (num != null) Game(gid, name, "steam", steamAppId = num) else Game(gid, name, "steam", titleId = id))
+                Prefs.setEmuOverride(gid, Emus.DROIDDECK.id); n++
+            }
+        }
+        log.add("Picked in DroidDeck: ${picked().size}")
         log.add("Found: ${steam.size} Steam games, ${added.size} added games ($n new to ArmPlay)")
         report = log
     }

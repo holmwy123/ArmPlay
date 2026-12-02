@@ -400,11 +400,11 @@ class LauncherView(private val act: MainActivity) : View(act) {
     private fun cardH() = min((H - barH - contentTop()) * 0.64f, H - barH - 8 * u - contentTop() - 84 * u) * (if (Prefs.cardShape == 1) 0.84f else 1f)   // square cards a bit smaller: more background shows
     private val sq get() = Prefs.cardShape == 1           // square cards instead of tall ones
     private fun cardW() = cardH() * (if (sq) 1f else 2f / 3f)
-    private fun libCardW() = if (sq) 116 * u else 104 * u
+    private fun libCols() = 5                        // five games across
+    private fun libCardW() = (W - 2 * libSide() - (libCols() - 1) * libGap()) / libCols()   // sized so five fit inside the safe sides
     private fun libCardH() = if (sq) libCardW() else libCardW() * 1.5f
-    private fun libGap() = 30 * u                   // the same space between games across as from one row to the next
+    private fun libGap() = 22 * u                   // the same space between games across as from one row to the next
     private fun libSide() = max(edge, 26 * u)       // at least this much at the sides (clear of the camera)
-    private fun libCols() = max(1, ((W - 2 * libSide() + libGap()) / (libCardW() + libGap())).toInt())
     private fun libX0() = (W - (libCols() * libCardW() + (libCols() - 1) * libGap())) / 2   // the grid is centred
     private fun libRowH() = libCardH() + libGap()
     private fun libHeaderH() = 4 * u
@@ -1534,6 +1534,8 @@ class LauncherView(private val act: MainActivity) : View(act) {
             Item("DroidDeck games", { if (DroidDeck.connected()) "Connected" else "Connect" },
                 sub = "Lets ArmPlay read DroidDeck\u2019s library (it opens on DroidDeck: tap \u201CUse this folder\u201D)",
                 pick = { if (Emus.DROIDDECK.installedPackage(context) == null) toast("DroidDeck isn\u2019t installed") else act.connectDroidDeck() }),
+            Item("Add a DroidDeck game", sub = "Opens DroidDeck\u2019s own game list: tap a game and it comes into ArmPlay (repeat for each game)",
+                pick = { if (Emus.DROIDDECK.installedPackage(context) == null) toast("DroidDeck isn\u2019t installed") else act.pickDroidDeckGame() }),
             Item("Check DroidDeck", sub = "What ArmPlay found in DroidDeck (if games are missing, send a screenshot of this)", pick = {
                 push(Menu("DroidDeck", DroidDeck.report.ifEmpty { listOf("Nothing yet: tap Scan for games first") }.map { Item(it) }))
             }),
