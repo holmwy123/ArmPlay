@@ -129,6 +129,10 @@ phone's battery. ArmPlay asks once for "phone" permission: it's only used to tel
 
 Everything ArmPlay keeps (play time, sessions, screenshots, your RetroAchievements sign-in, optional "Where you play" areas) stays on your phone. It talks to the internet only for box art (libretro thumbnails, Steam's CDN, SteamGridDB if you add a key) and RetroAchievements if you sign in.
 
+## Support
+
+If you like ArmPlay, you can support its development on [Ko-fi](https://ko-fi.com/holmwy). It is optional; the app never asks, and the link only sits in Settings.
+
 ## Not affiliated
 
 ArmPlay isn't affiliated with or endorsed by any console maker, emulator, Steam/Valve, DroidDeck, GameNative or RetroAchievements. It doesn't include any games, BIOS files or emulators; it opens the ones you already have.

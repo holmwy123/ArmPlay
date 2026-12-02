@@ -1500,6 +1500,7 @@ class LauncherView(private val act: MainActivity) : View(act) {
                 pick = { act.exportBackup() }),
             Item("Restore from backup", sub = "Brings it all back after reinstalling ArmPlay. ArmPlay restarts when it\u2019s done",
                 pick = { act.importBackup() }),
+            Item("Support ArmPlay on Ko-fi", sub = "ko-fi.com/holmwy: only opens if you tap it", pick = { act.openKofi() }),
             Item("App update", { Updates.label() }, sub = "Checks GitHub for a newer ArmPlay now and then; a yellow dot shows when there is one",
                 pick = { Updates.tap(context) }, dot = { Updates.available() }),
             Item("Wireless debugging helper", { Adb.label() },
@@ -1615,7 +1616,7 @@ class LauncherView(private val act: MainActivity) : View(act) {
             "Achievements" to pick("RetroAchievements username", "RetroAchievements key", "Check sign-in", "Achievement pop-ups", "Where you play", "Forget my places"),
             "Controller" to pick("Rumble", "Rumble strength", "Use controller rumble", "Mouse mode", "Pointer speed", "Screenshot", "Home button setup"),
             "Screens" to pick("Second screen", "Games open on", "Show the game on it", "Move ArmPlay to the other screen"),
-            "Phone" to pick("Back up settings and art", "Restore from backup", "App update", "Wireless debugging helper", "Quick menu", "Performance display", "Volume", "Mini notifications", "Check FPS", "ArmPlay\u2019s memory", "Use as Home screen", "Home button setup", "ArmPlay "),
+            "Phone" to pick("Back up settings and art", "Restore from backup", "App update", "Support ArmPlay on Ko-fi", "Wireless debugging helper", "Quick menu", "Performance display", "Volume", "Mini notifications", "Check FPS", "ArmPlay\u2019s memory", "Use as Home screen", "Home button setup", "ArmPlay "),
         )).also { it.cat = keep }
         rumble(Fx.CLICK); kick()
     }

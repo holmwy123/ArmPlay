@@ -588,6 +588,11 @@ class MainActivity : Activity() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         try { startActivityForResult(i, REQ_BACKUP_IN) } catch (_: Exception) { view.toast("No file picker on this phone") }
     }
+    /** Settings > Phone > Support: opens the Ko-fi page in the browser, only when tapped (nothing in ArmPlay ever asks for it) */
+    fun openKofi() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ko-fi.com/holmwy")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (_: Exception) { view.toast("ko-fi.com/holmwy") }
+    }
     fun pickDroidDeckGame() {
         val i = Intent(Intent.ACTION_CREATE_SHORTCUT).setPackage("com.droiddeck.launcher")
         view.toast("Tap a game in DroidDeck")
