@@ -22,10 +22,10 @@ import java.util.zip.ZipOutputStream
 object Backup {
     @Volatile var restoring = false
     private val SKIP_PREFIX = listOf("live:", "upd")
-    private val SKIP = setOf("adbPaired", "ddTree", "playing", "playingPkg", "pcLaunchAt")
+    private val SKIP = setOf("adbPaired", "ddTree", "playing", "playingPkg", "pcLaunchAt", "ppPriv", "ppFriends")      // (PalPass: the secret key and the friends it works with stay on this phone)
     private fun skip(k: String) = k in SKIP || SKIP_PREFIX.any { k.startsWith(it) }
     private fun artDir(ctx: Context) = File(ctx.filesDir, "art")
-    private fun keepArt(f: File) = f.isFile && !f.name.endsWith(".miss") && !f.name.endsWith(".tmp") && !f.name.startsWith("lrlist_")
+    private fun keepArt(f: File) = f.isFile && !f.name.endsWith(".miss") && !f.name.endsWith(".tmp") && !f.name.startsWith("lrlist_") && !f.name.startsWith("world_")      // (pictures for the PalPass World Library are just a cache)
 
     /** returns how many art files went in */
     fun export(ctx: Context, out: OutputStream): Int {

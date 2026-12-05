@@ -55,6 +55,7 @@ object Sessions {
 
     // ---------------------------------------------------------------- the session being played now
     fun begin(ctx: Context, g: Game, pkg: String?, display: Int = 0) {
+        DiscordPresence.playing(g)          // (Discord: "Playing ..." on your profile, if you connected it)
         val bat = battery(ctx)
         Prefs.p.edit().putString("live:id", g.id).putLong("live:start", System.currentTimeMillis())
             .putString("live:name", g.name).putInt("live:display", display)
@@ -73,8 +74,9 @@ object Sessions {
     fun liveId(): String? = Prefs.p.getString("live:id", null)
 
     /** back in ArmPlay: save the session (if it lasted at least a minute). Returns the minutes played. */
-    fun end(ctx: Context, g: Game?, done: () -> Unit): Int {
+    fun end(ctx: Context, g: Game?, paused: Boolean = false, done: () -> Unit): Int {
         val id = liveId() ?: return 0
+        DiscordPresence.stopped(paused)          // (paused: you went Home and the game waits behind ArmPlay)
         val start = Prefs.p.getLong("live:start", 0); val pkg = Prefs.p.getString("live:pkg", "") ?: ""
         val bat0 = Prefs.p.getInt("live:bat", -1); var peak = Prefs.p.getFloat("live:peak", -1f); val ach0 = Prefs.p.getInt("live:ach", -1)
         Prefs.p.edit().remove("live:id").apply()

@@ -22,6 +22,21 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- the controller's battery, as the phone's Bluetooth settings show it -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- PalPass: finding and swapping cards with other ArmPlay players over Bluetooth LE (never used to work out where you are) -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Party (Virtual Couch Co-Op): a private hotspot, sharing the screen and its sound, and tapping phones together -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" tools:targetApi="33" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <!-- optional "Where you play" in recaps: only roughly (about a kilometre), only if you switch it on -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
@@ -32,6 +47,11 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Discord's library brings these for its voice chat, which ArmPlay doesn't use: left out -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" tools:node="remove" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
     <application
         android:label="ArmPlay"
         android:icon="@mipmap/ic_launcher"
@@ -55,6 +75,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- PalPass friend codes: a camera app scans the QR code and opens it here -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="armplay" android:host="pal" />
+            </intent-filter>
             <!-- can be your phone's home screen (Settings > Apps > Default apps > Home app) -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -74,11 +101,53 @@
             </intent-filter>
         </service>
 
+        <!-- Games ArmPlay plays itself (its built-in emulators): their own process and task, like an emulator app -->
+        <activity android:name=".PlayActivity" android:exported="false" android:process=":game" android:label="ArmPlay Game"
+            android:taskAffinity="com.armplay.game" android:launchMode="singleTask" android:screenOrientation="sensorLandscape" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density" />
+
+        <!-- Party: hosting (lives on while you play games), the party screen, joining, and the NFC tag -->
+        <service android:name=".CouchService" android:exported="false" android:foregroundServiceType="mediaProjection|connectedDevice" />
+        <activity android:name=".CouchLobbyActivity" android:exported="false" android:label="Party" android:launchMode="singleTop" android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity android:name=".CouchGuestActivity" android:exported="true" android:label="Party"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="*" android:port="8080" android:pathPrefix="/join" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="armplay" android:host="couch" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".CouchJoinActivity" android:exported="false" android:label="Join a party" android:screenOrientation="sensorLandscape" />
+        <service android:name=".CouchNfcService" android:exported="true" android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter><action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" /></intent-filter>
+            <meta-data android:name="android.nfc.cardemulation.host_apdu_service" android:resource="@xml/couch_apdu" />
+        </service>
+
+        <!-- PalPass: keeps advertising and listening while you play -->
+        <service android:name=".PalPassService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+
         <!-- the pairing code typed into ArmPlay's notification -->
         <receiver android:name=".PairReceiver" android:exported="false" />
         <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <!-- the other screen (TV, monitor or a handheld's second screen) when ArmPlay itself is on the second screen -->
+        <activity
+            android:name=".RemoteActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:screenOrientation="fullUser"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" />
         <activity
             android:name=".BannerActivity"
             android:exported="false"
@@ -107,5 +176,15 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/home_button_service" />
         </service>
+        <!-- Discord sign-in: Discord sends its answer back here (discord-<ArmPlay's Discord application id>) -->
+        <activity android:name="com.discord.socialsdk.AuthenticationActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="discord-1578497346033950852" />
+            </intent-filter>
+        </activity>
+        <service android:name="com.discord.socialsdk.ForegroundService" tools:node="remove" />
     </application>
 </manifest>

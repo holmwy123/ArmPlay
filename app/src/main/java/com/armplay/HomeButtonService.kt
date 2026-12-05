@@ -39,15 +39,41 @@ class HomeButtonService : AccessibilityService() {
     val quick by lazy { QuickMenu(this) }            // hold Home: the quick menu; Select + Y: the performance display
 
     private var watch: SessionWatch? = null      // phone temperature during a session, and achievement banners
-    override fun onServiceConnected() { super.onServiceConnected(); Prefs.init(this); watch = SessionWatch(this).also { it.start() }; instance = this
+    /** Android sends every controller button through this service while it reads keys (that is what makes Home / mouse mode work), which can add a delay in games. Off = buttons go straight to the game. */
+    fun applyKeyFilter() {
+        try {
+            val on = Prefs.p.getBoolean("padShortcuts", true)
+            serviceInfo = serviceInfo?.also { it.flags = if (on) it.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS else it.flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv() }
+            if (!on) mouseOff(false)
+        } catch (_: Exception) {}
+    }
+    override fun onServiceConnected() { super.onServiceConnected(); listenReady(); applyKeyFilter(); Prefs.init(this); watch = SessionWatch(this).also { it.start() }; instance = this
         Adb.init(this); Adb.ensure { quick.restore() }; Adb.keepHelperOn(this) }
-    override fun onDestroy() { instance = null; loading.hide(false); quick.close(); watch?.stop(); mouseOff(false); super.onDestroy() }
+    /** ArmPlay's own game says its first picture is up (it waits, paused, while this loading screen fades away) */
+    private val gameReady = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { loading.hide(true) } }
+    private var readyOn = false
+    private val emuSpeed = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
+        Perf.emuSpeed = i?.getFloatExtra("speed", -1f) ?: -1f; Perf.emuFps = i?.getFloatExtra("fps", -1f) ?: -1f
+        Perf.emuMs = i?.getFloatExtra("emuMs", -1f) ?: -1f; Perf.emuMax = i?.getFloatExtra("emuMax", -1f) ?: -1f; Perf.emuBudget = i?.getFloatExtra("budget", 16.7f) ?: 16.7f
+        Perf.emuAt = android.os.SystemClock.uptimeMillis() } }
+    private fun listenReady() { if (readyOn) return; readyOn = true; try {
+        registerReceiver(gameReady, android.content.IntentFilter(PlayActivity.READY), android.content.Context.RECEIVER_NOT_EXPORTED)
+        registerReceiver(emuSpeed, android.content.IntentFilter(PlayActivity.SPEED), android.content.Context.RECEIVER_NOT_EXPORTED)
+    } catch (_: Exception) { readyOn = false } }
+    override fun onDestroy() { if (readyOn) try { unregisterReceiver(gameReady); unregisterReceiver(emuSpeed) } catch (_: Exception) { }; instance = null; loading.hide(false); quick.close(); watch?.stop(); mouseOff(false); super.onDestroy() }
     // which app is in front (only its package name): lets the Home button behave differently inside Moonlight
     private var fgPkg: String? = null
+    private var gameFront = false
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event != null) loading.onEvent(event)
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) event.packageName?.toString()?.let {
             if (it != "com.android.systemui") fgPkg = it
+            // ArmPlay's own emulator in front: no mouse mode there (Select + Start opens the game's menu instead)
+            // (only screens count: ArmPlay's own overlays, like the loading cover and the performance display, also send these, and
+            // used to make it look as if the game had gone)
+            val cls = event.className?.toString() ?: ""
+            if (it == packageName) { if (cls.endsWith("Activity")) { gameFront = cls == PlayActivity::class.java.name; if (gameFront && mouse) mouseOff(false) } }
+            else if (it != "com.android.systemui") gameFront = false
             // My PC was just started: once the stream is up, remind about the volume tap (Moonlight's phone rumble needs it)
             if (inMoonlight() && System.currentTimeMillis() - Prefs.p.getLong("pcLaunchAt", 0) < 60_000) {
                 Prefs.p.edit().putLong("pcLaunchAt", 0).apply()
@@ -73,7 +99,7 @@ class HomeButtonService : AccessibilityService() {
     private var selDown = false; private var startDown = false
     private var comboUsed = false                       // Select/Start were part of the on/off combo: swallow their release
     private var swallowUps = false                      // turning mouse mode OFF: those presses were ours, so their releases are too
-    private val comboHold = Runnable { comboUsed = true; swallowUps = mouse; if (mouse) mouseOff(true) else mouseOn() }
+    private val comboHold = Runnable { if (gameFront) return@Runnable; comboUsed = true; swallowUps = mouse; if (mouse) mouseOff(true) else mouseOn() }
     private var padId = -1
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
@@ -101,6 +127,43 @@ class HomeButtonService : AccessibilityService() {
     // ---------------------------------------------------------------- screenshots
     private var shotAt = 0L; private var volAt = 0L
     fun screenshotNow() = screenshot()
+    /** a clip: the next 15 seconds of the game's screen, recorded by the phone's own screen recorder through the helper
+     *  (nothing runs before you ask, so the game never pays for it). Saved in Movies > ArmPlay > the game's name */
+    @Volatile var clipping = false
+    fun clipNow() {
+        if (clipping) return
+        if (!Adb.ready()) { watch?.banner("Recording needs the helper", "Settings \u203A Wireless debugging helper", "", null); return }
+        clipping = true
+        val live = Sessions.liveId() != null
+        val name = (if (live) Prefs.p.getString("live:name", null) else null)
+            ?: fgPkg?.let { p -> try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() } catch (_: Exception) { null } }
+            ?: "Clips"
+        val disp = if (live) Prefs.p.getInt("live:display", android.view.Display.DEFAULT_DISPLAY) else android.view.Display.DEFAULT_DISPLAY
+        buzz(Rumble.Fx.CLICK)
+        watch?.banner("Recording the next 15 seconds", name, "", null)
+        Thread {
+            var ok = false
+            val folder = Shots.folder(name).replace("'", "")
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
+            val rel = "Movies/ArmPlay/$folder/Clip $stamp.mp4"
+            try {
+                // a game on the TV (its own screen): record that screen, not the phone's (screenrecord wants the TV's hardware id)
+                var dflag = ""
+                if (disp != android.view.Display.DEFAULT_DISPLAY) {
+                    val ids = Regex("Display (\\d+)").findAll(Adb.exec("dumpsys SurfaceFlinger --display-id", 4000) ?: "").map { it.groupValues[1] }.toList()
+                    ids.getOrNull(1)?.let { dflag = "--display-id $it " }
+                }
+                Adb.exec("mkdir -p '/sdcard/Movies/ArmPlay/$folder'", 4000)
+                // its own stream (not the helper's queue): it stays open the whole 15 seconds
+                Adb.stream("screenrecord --time-limit 15 --bit-rate 16000000 $dflag'/sdcard/$rel'")?.let { st -> try { st.openInputStream().use { it.readBytes() } } finally { try { st.close() } catch (_: Exception) { } } }
+                val f = java.io.File(android.os.Environment.getExternalStorageDirectory(), rel)
+                ok = f.exists() && f.length() > 0
+                if (ok) android.media.MediaScannerConnection.scanFile(this, arrayOf(f.path), arrayOf("video/mp4"), null)
+            } catch (_: Exception) { }
+            clipping = false
+            ui.post { buzz(Rumble.Fx.CLICK); watch?.banner(if (ok) "Clip saved" else "Couldn\u2019t record the clip", name, if (ok) "Movies \u203A ArmPlay \u203A $folder" else "", null) }
+        }.start()
+    }
     /** the app in front right now (the quick menu and performance display measure it) */
     fun frontPackage(): String? = fgPkg?.takeIf { it != packageName }
     /** a small, quiet notification over the game (from ArmPlay's notification reader) */
@@ -158,16 +221,19 @@ class HomeButtonService : AccessibilityService() {
         // inside Moonlight, Select + Start belongs to the PC (WinPlay's own mouse mode), so ArmPlay stays out of it
         if (!mouse && inMoonlight()) { ui.removeCallbacks(comboHold); selDown = false; startDown = false; return false }
 
-        // Select + D-pad, like WinPlay's View + D-pad: volume up / down (held: keeps going), left: mute
-        if (!mouse && selDown && (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT)) {
+        // Volume: hold Start (right thumb) or Select, then D-pad up / down (held: keeps going), left: mute.
+        // Many controllers send their D-pad as an axis, which Android never shows to ArmPlay in a game, so with Start held the shoulder buttons do it too: R1 up, L1 down.
+        val vUp = k == KeyEvent.KEYCODE_DPAD_UP || (startDown && !selDown && k == KeyEvent.KEYCODE_BUTTON_R1)
+        val vDown = k == KeyEvent.KEYCODE_DPAD_DOWN || (startDown && !selDown && k == KeyEvent.KEYCODE_BUTTON_L1)
+        if (!mouse && (selDown || startDown) && (vUp || vDown || k == KeyEvent.KEYCODE_DPAD_LEFT)) {
             if (down) {
                 val now = SystemClock.uptimeMillis()
                 if (e.repeatCount == 0 || now - volAt > 90) {
                     volAt = now
                     val am = getSystemService(android.media.AudioManager::class.java)
-                    when (k) {
-                        KeyEvent.KEYCODE_DPAD_UP -> am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
-                        KeyEvent.KEYCODE_DPAD_DOWN -> am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
+                    when {
+                        vUp -> am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
+                        vDown -> am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
                         else -> if (e.repeatCount == 0) am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
                     }
                     buzz(Rumble.Fx.TICK)
@@ -190,7 +256,7 @@ class HomeButtonService : AccessibilityService() {
         if (k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_BUTTON_START) {
             if (e.repeatCount == 0) {
                 if (k == KeyEvent.KEYCODE_BUTTON_SELECT) selDown = down else startDown = down
-                if (selDown && startDown) ui.postDelayed(comboHold, 600) else ui.removeCallbacks(comboHold)
+                if (selDown && startDown && !gameFront) ui.postDelayed(comboHold, 600) else ui.removeCallbacks(comboHold)
             }
             if (!down && comboUsed) {
                 val eat = swallowUps
@@ -205,6 +271,9 @@ class HomeButtonService : AccessibilityService() {
 
     // ---------------------------------------------------------------- mouse mode
     private var mouse = false
+    private var hidMouse = false                                // mouse mode as a real virtual mouse (helper), not ArmPlay's own pointer
+    private var hBtn = 0; private var hRemX = 0f; private var hRemY = 0f; private var hWheel = 0f
+    private fun hidSend(dx: Int, dy: Int, wheel: Int) = MouseHid.report(hBtn, dx, dy, wheel)
     // one see-through layer per screen (phone + any external display). The pointer is drawn on the screen it's on;
     // every layer can catch the sticks, so it keeps working whichever screen Android treats as "in front".
     private inner class Screen(val id: Int, val wm: WindowManager, val view: PointerView, val w: Float, val h: Float)
@@ -258,7 +327,7 @@ class HomeButtonService : AccessibilityService() {
         removeScreens()
         val list = displays.displays.filter { d ->
             d.displayId == android.view.Display.DEFAULT_DISPLAY ||
-                ((d.flags and android.view.Display.FLAG_PRIVATE) == 0 && d.state != android.view.Display.STATE_OFF)   // real screens only
+                Screens.usable(d)   // real screens only (not a phone's small rear display)
         }.sortedBy { if (it.displayId == android.view.Display.DEFAULT_DISPLAY) 0 else 1 }
         for (d in list) addScreen(d)?.let { screens.add(it) }
         cur = if (jumpToNew || keepId == null) screens.size - 1 else screens.indexOfFirst { it.id == keepId }.takeIf { it >= 0 } ?: 0
@@ -285,6 +354,8 @@ class HomeButtonService : AccessibilityService() {
         mouse = true
         rebuildScreens(true)                    // starts on the external display when one is connected
         if (screens.isEmpty()) { mouse = false; return }
+        hidMouse = false; hBtn = 0; hRemX = 0f; hRemY = 0f; hWheel = 0f
+        if (MouseHid.usable()) Thread { val ok = MouseHid.start(); ui.post { if (mouse) { hidMouse = ok; screens.forEach { it.view.invalidate() } } } }.start()
         try { displays.registerDisplayListener(displayWatch, ui) } catch (_: Exception) {}
         lastFrame = 0; Choreographer.getInstance().postFrameCallback(frame)
         buzz(Rumble.Fx.HEAVY)
@@ -298,6 +369,8 @@ class HomeButtonService : AccessibilityService() {
         Choreographer.getInstance().removeFrameCallback(frame)
         try { displays.unregisterDisplayListener(displayWatch) } catch (_: Exception) {}
         removeScreens()
+        if (hidMouse) { hidSend(0, 0, 0); hBtn = 0 }
+        hidMouse = false; MouseHid.stop()
         lx = 0f; ly = 0f; rx = 0f; ry = 0f; lt = 0f; dpx = 0; dpy = 0
         if (announce) { buzz(Rumble.Fx.CLICK); Toast.makeText(this, "Mouse mode off", Toast.LENGTH_SHORT).show() }
     }
@@ -305,7 +378,9 @@ class HomeButtonService : AccessibilityService() {
     private fun mouseKey(e: KeyEvent, down: Boolean, k: Int): Boolean {
         val first = e.repeatCount == 0
         when (k) {
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_R2 -> {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_R2 -> if (hidMouse) {
+                if (first || !down) { hBtn = if (down) hBtn or 1 else hBtn and 1.inv(); hidSend(0, 0, 0); if (!down) buzz(Rumble.Fx.CLICK) }
+            } else {
                 if (down && first) { aDownAt = SystemClock.uptimeMillis(); aStartX = px; aStartY = py; aMoved = false; aHeld = true }
                 else if (!down && aHeld) {
                     aHeld = false
@@ -318,13 +393,15 @@ class HomeButtonService : AccessibilityService() {
                     buzz(Rumble.Fx.CLICK)
                 }
             }
-            KeyEvent.KEYCODE_BUTTON_X -> if (down && first) { press(px, py, 650); buzz(Rumble.Fx.CLICK) }
+            KeyEvent.KEYCODE_BUTTON_X -> if (hidMouse) { if (first || !down) { hBtn = if (down) hBtn or 2 else hBtn and 2.inv(); hidSend(0, 0, 0); if (!down) buzz(Rumble.Fx.CLICK) } }
+                else if (down && first) { press(px, py, 650); buzz(Rumble.Fx.CLICK) }
             KeyEvent.KEYCODE_BUTTON_B -> if (down && first) { performGlobalAction(GLOBAL_ACTION_BACK); buzz(Rumble.Fx.TICK) }
             KeyEvent.KEYCODE_BUTTON_Y -> if (down && first) { performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); buzz(Rumble.Fx.TICK) }
             KeyEvent.KEYCODE_BUTTON_START -> if (!down && !comboUsed) { performGlobalAction(GLOBAL_ACTION_HOME); buzz(Rumble.Fx.TICK) }
             KeyEvent.KEYCODE_BUTTON_SELECT -> if (!down && !comboUsed) { performGlobalAction(GLOBAL_ACTION_RECENTS); buzz(Rumble.Fx.TICK) }
             KeyEvent.KEYCODE_BUTTON_L2 -> lt = if (down) 1f else 0f
-            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> if (down && first) goScreen(cur + 1, null)   // stick click: next screen
+            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> if (hidMouse) { if (first || !down) { hBtn = if (down) hBtn or 4 else hBtn and 4.inv(); hidSend(0, 0, 0) } }
+                else if (down && first) goScreen(cur + 1, null)   // stick click: next screen
             KeyEvent.KEYCODE_DPAD_LEFT -> dpx = if (down) -1 else 0
             KeyEvent.KEYCODE_DPAD_RIGHT -> dpx = if (down) 1 else 0
             KeyEvent.KEYCODE_DPAD_UP -> dpy = if (down) -1 else 0
@@ -354,6 +431,22 @@ class HomeButtonService : AccessibilityService() {
             val dt = if (lastFrame == 0L) 0.016f else ((now - lastFrame) / 1000f).coerceIn(0.001f, 0.05f)
             lastFrame = now
             val slow = 1f - 0.7f * lt.coerceIn(0f, 1f)
+            if (hidMouse) {
+                // the real mouse: Android moves its own pointer by what is sent here (counts of pixels, with its pointer-speed setting on top)
+                val spd = floatArrayOf(0.5f, 0.8f, 1.2f)[Prefs.pointerSpeed.coerceIn(0, 2)] * min(sw, sh) * 1.0f
+                var mx = lx; var my = ly
+                val mm = hypot(mx, my).coerceAtMost(1f)
+                if (mm > 0f) { val cv = mm * mm; mx = mx / hypot(lx, ly) * cv; my = my / hypot(lx, ly) * cv } else { mx = 0f; my = 0f }
+                mx += dpx * 0.25f; my += dpy * 0.25f
+                hRemX += mx * spd * slow * dt; hRemY += my * spd * slow * dt
+                val ix = hRemX.toInt(); val iy = hRemY.toInt(); hRemX -= ix; hRemY -= iy
+                hWheel += -ry * dt * 9f
+                val iw = hWheel.toInt(); hWheel -= iw
+                if (ix != 0 || iy != 0 || iw != 0) hidSend(ix, iy, iw)
+                if (ry == 0f) hWheel = 0f
+                Choreographer.getInstance().postFrameCallback(this)
+                return
+            }
             val speed = floatArrayOf(0.7f, 1f, 1.5f)[Prefs.pointerSpeed.coerceIn(0, 2)] * min(sw, sh) * 1.6f   // px per second at full tilt
             val m = hypot(lx, ly).coerceAtMost(1f)
             if (m > 0f) {
@@ -403,7 +496,7 @@ class HomeButtonService : AccessibilityService() {
         private val edgeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF101218.toInt(); style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
         private val arrow = Path()
         override fun onDraw(c: Canvas) {
-            if (screens.getOrNull(cur)?.view !== this) return
+            if (screens.getOrNull(cur)?.view !== this || hidMouse) return          // (the real mouse has Android's own pointer)
             val s = resources.displayMetrics.density * 22f
             edgeP.strokeWidth = s * 0.09f
             arrow.reset()

@@ -35,6 +35,12 @@ import kotlin.math.roundToInt
  * with a phone-wide frame counter as the fallback.
  */
 object Perf {
+    /** ArmPlay's own emulator: how fast the game is running (100% = full speed), and when it last said so */
+    @Volatile var emuSpeed = -1f; @Volatile var emuFps = -1f; @Volatile var emuAt = 0L
+    /** and how long the emulator itself takes per frame (average, slowest) against the frame's budget (about 16.7 ms) */
+    @Volatile var emuMs = -1f; @Volatile var emuMax = -1f; @Volatile var emuBudget = 16.7f
+    /** a game in ArmPlay's own emulator said how it's running in the last few seconds */
+    fun emuLive() = android.os.SystemClock.uptimeMillis() - emuAt < 3000
     @Volatile var fps = -1f; @Volatile var cpuTemp = -1f
     private var lastFrames = -1L; private var lastT = 0L; private var n = 0
     private var layer: String? = null; private var layerFor = ""; private var layerAt = 0L
@@ -45,7 +51,8 @@ object Perf {
     /** one reading (off the main thread); pkg = the app in front */
     fun sample(front: String?) {
         val pkg = front ?: (Prefs.p.getString("live:pkg", "") ?: "").ifEmpty { null }
-        val f = if (pkg != null) layerFps(pkg) else null
+        // ArmPlay's own emulator reports its frame rate itself (its screen belongs to ArmPlay, so it can't be measured like another app's)
+        val f = if (emuLive() && emuFps >= 0) emuFps else if (pkg != null) layerFps(pkg) else null
         fps = f ?: counterFps() ?: -1f
         if (n++ % 4 == 0) {    // CPU temperature: the hottest "cpu" zone. A reading that doesn't come back keeps the last one
             val t = Adb.exec("for z in /sys/class/thermal/thermal_zone*; do echo \$(cat \$z/type) \$(cat \$z/temp); done", 3000)
@@ -142,7 +149,9 @@ class QuickMenu(private val svc: HomeButtonService) {
     private var sampling = false; private var ticks = 0
     private val sampler = object : Runnable {
         override fun run() {
-            val need = hud != null || menu != null || Sessions.liveId() != null
+            val party = Couch.info.running && Couch.info.guests.isNotEmpty()
+            if (party && hud == null) showHud() else if (!party && !hudOn && hud != null) hideHud()      // the cast fps tag shows by itself while guests are in the party
+            val need = hud != null || menu != null || Sessions.liveId() != null || party
             if (!need) { sampling = false; return }
             if (Adb.ready()) {
                 // reading the FPS costs a little each time: every second only while you're looking at it; during a session
@@ -178,9 +187,16 @@ class QuickMenu(private val svc: HomeButtonService) {
         private val r = RectF()
         private fun text(): String {
             val parts = ArrayList<String>()
-            parts.add(if (Perf.fps >= 0) "${Perf.fps.roundToInt()} FPS" else if (Adb.ready()) "\u2014 FPS" else "FPS: needs helper")
+            val party = Couch.info.running && Couch.info.guests.isNotEmpty()
+            if (party) {
+                val got = Couch.info.rx.values.toList()
+                parts.add("Sent ${Couch.castFps()}" + (if (got.isNotEmpty()) "  Got " + got.joinToString("/") else ""))
+            }
+            if (!Prefs.p.getBoolean("perfHud", false)) return parts.joinToString("  ")
+            parts.add(if (Perf.emuLive() && Perf.emuFps >= 0) "${Perf.emuFps.roundToInt()} FPS" else if (Perf.fps >= 0) "${Perf.fps.roundToInt()} FPS" else if (Adb.ready()) "\u2014 FPS" else "FPS: needs helper")
+            if (Perf.emuLive() && Perf.emuSpeed >= 0) parts.add("Speed ${Perf.emuSpeed.roundToInt()}%")          // a game in ArmPlay's own emulator
+            if (Perf.emuLive() && Perf.emuMs >= 0) parts.add("Emu ${Perf.emuMs.roundToInt()}/${Perf.emuBudget.roundToInt()} ms (max ${Perf.emuMax.roundToInt()})")          // over the budget: the emulator itself is too slow
             if (Adb.ready()) parts.add("CPU " + (if (Perf.cpuTemp > 0) "${Perf.cpuTemp.roundToInt()}\u00B0C" else "\u2014"))
-            StatusIcons.read(context).pad.takeIf { it >= 0 }?.let { parts.add("Pad $it%") }     // the controller's battery
             return parts.joinToString("  ")
         }
         override fun onMeasure(w: Int, h: Int) { setMeasuredDimension((p.measureText(text()) + 40 * d).toInt(), (34 * d).toInt()) }
@@ -229,11 +245,12 @@ class QuickMenu(private val svc: HomeButtonService) {
             },
             Tile("Performance", I_CHART, false, { hudOn }) { hudOn = !hudOn },
             Tile("Screenshot", I_CAMERA, false, { false }) { close(); ui.postDelayed({ svc.screenshotNow() }, 350) },
+            Tile("Record 15 s", I_REC, true, { svc.clipping }) { close(); ui.postDelayed({ svc.clipNow() }, 350) },
             Tile("App volumes", I_MIXER, true, { false }) { openMixer() },
             Tile("ArmPlay", I_HOME, false, { false }) { close(); svc.openArmPlayNow() },
-            Tile("Close game", I_POWER, true, { false }) {
+            Tile("Close game", I_POWER, false, { false }) {
                 val pkg = (Prefs.p.getString("live:pkg", "") ?: "").ifEmpty { Prefs.p.getString("playingPkg", "") ?: "" }
-                if (pkg.isNotEmpty()) { Adb.closeApp(svc, pkg); Prefs.playing = ""; close(); ui.postDelayed({ svc.openArmPlayNow() }, 300) }
+                if (pkg.isNotEmpty() && (Adb.ready() || pkg == PlayActivity.PKG)) { Adb.closeApp(svc, pkg); Prefs.playing = ""; close(); ui.postDelayed({ svc.openArmPlayNow() }, 300) }
             },
         )
     }
@@ -272,7 +289,7 @@ class QuickMenu(private val svc: HomeButtonService) {
     fun close() {
         val v = menu ?: return; menu = null
         val wm = svc.getSystemService(WindowManager::class.java)
-        v.animate().alpha(0f).translationX(40 * svc.resources.displayMetrics.density).setDuration(140)
+        v.animate().alpha(0f).setDuration(160)          // a fade only: sliding the whole window moved the dimming too, leaving a bright strip down the left
             .withEndAction { try { wm?.removeView(v) } catch (_: Exception) {} }.start()
     }
 
@@ -386,7 +403,7 @@ class QuickMenu(private val svc: HomeButtonService) {
             val pad = 18 * d; var y = 40 * d
             // time + the same status icons as Home
             // the same sizes as on Home (Home's unit: 1/360 of the screen's short side; undo this panel's own scaling)
-            val u = min(w, h) / 360f / scale
+            val u = min(h / 360f, w / 640f) / scale
             p.color = Color.WHITE; p.alpha = a; p.typeface = semiTf; p.textSize = 14.5f * u; p.textAlign = Paint.Align.LEFT
             cv.drawText(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date()), pad, y - 5 * u, p)
             StatusIcons.drawRow(cv, wid - pad, y - 10 * u, u, StatusIcons.read(context), a)
@@ -506,6 +523,8 @@ class QuickMenu(private val svc: HomeButtonService) {
                     val cut = Path().apply { addCircle(cx + s * 0.55f, cy - s * 0.45f, s * 0.85f, Path.Direction.CW) }
                     path.op(cut, Path.Op.DIFFERENCE); cv.drawPath(path, p) }
                 I_PLANE -> StatusIcons.plane(cv, cx, cy, s * 1.05f, a)
+                I_REC -> { p.style = Paint.Style.STROKE; p.strokeWidth = s * 0.16f; cv.drawCircle(cx, cy, s * 0.95f, p); p.style = Paint.Style.FILL
+                    p.color = 0xFFFF4B4B.toInt(); p.alpha = a; cv.drawCircle(cx, cy, s * 0.55f, p); p.color = Color.WHITE; p.alpha = a }
                 I_CHART -> { val bw = s * 0.42f; val hs = floatArrayOf(0.8f, 1.4f, 1.05f, 1.75f)
                     for (k in 0..3) { val x = cx - s + k * (bw + s * 0.13f); r.set(x, cy + s - hs[k] * s, x + bw, cy + s); cv.drawRoundRect(r, bw * 0.3f, bw * 0.3f, p) } }
                 I_CAMERA -> { r.set(cx - s, cy - s * 0.55f, cx + s, cy + s * 0.85f); cv.drawRoundRect(r, s * 0.25f, s * 0.25f, p)
@@ -520,6 +539,9 @@ class QuickMenu(private val svc: HomeButtonService) {
                     p.color = 0xFF1A1D25.toInt(); val t = s * 0.14f; val l = s * 0.4f; val px = cx - s * 0.5f
                     cv.drawRect(px - l, cy - t, px + l, cy + t, p); cv.drawRect(px - t, cy - l, px + t, cy + l, p)
                     cv.drawCircle(cx + s * 0.42f, cy - s * 0.17f, s * 0.14f, p); cv.drawCircle(cx + s * 0.7f, cy + s * 0.13f, s * 0.14f, p) }
+                I_ZOOM -> { p.style = Paint.Style.STROKE; p.strokeWidth = s * 0.2f; p.strokeCap = Paint.Cap.ROUND
+                    cv.drawCircle(cx - s * 0.15f, cy - s * 0.15f, s * 0.7f, p); cv.drawLine(cx + s * 0.38f, cy + s * 0.38f, cx + s * 0.95f, cy + s * 0.95f, p)
+                    p.style = Paint.Style.FILL; p.strokeCap = Paint.Cap.BUTT }
                 I_POWER -> { p.style = Paint.Style.STROKE; p.strokeWidth = s * 0.2f; p.strokeCap = Paint.Cap.ROUND
                     r.set(cx - s * 0.85f, cy - s * 0.75f, cx + s * 0.85f, cy + s * 0.95f); cv.drawArc(r, -60f, 300f, false, p)
                     cv.drawLine(cx, cy - s, cx, cy - s * 0.05f, p); p.style = Paint.Style.FILL; p.strokeCap = Paint.Cap.BUTT }
@@ -528,7 +550,7 @@ class QuickMenu(private val svc: HomeButtonService) {
         }
     }
 
-    private companion object { const val I_MOON = 0; const val I_PLANE = 1; const val I_CHART = 2; const val I_CAMERA = 3; const val I_MIXER = 4; const val I_HOME = 5; const val I_POWER = 6 }
+    private companion object { const val I_MOON = 0; const val I_PLANE = 1; const val I_CHART = 2; const val I_CAMERA = 3; const val I_MIXER = 4; const val I_HOME = 5; const val I_POWER = 6; const val I_ZOOM = 7; const val I_REC = 8 }
 }
 
 /** each app's own volume (through ShellMain, with the helper): kept per app and put back when the app's sound restarts */

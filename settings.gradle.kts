@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ArmPlay"
 include(":app")
+include(":libretrodroid")          // ArmPlay's own copy of LibretroDroid (its emulator library), with NetPlay added

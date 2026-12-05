@@ -4,13 +4,11 @@ A console-style launcher for Android. Every ROM shows up under its own name, and
 
 ## Build and install (Android Studio)
 
-1. Clone this repository (or download it as a ZIP), then in Android Studio choose **File > Open** and pick the folder. Let it sync; it downloads Gradle the first time.
+1. Unzip, then in Android Studio choose **File > Open** and pick the `armplay` folder. Let it sync; it downloads Gradle the first time.
 2. Plug in your phone with USB debugging on, choose it at the top, and press **Run ▶**.
    For the lightest build, use **Build > Generate Signed App Bundle / APK > APK > release**. It's shrunk and still installs straight away.
 
-It's plain Android apart from two libraries used only by the optional wireless-debugging helper ([LibADB Android](https://github.com/MuntashirAkon/libadb-android) and [Conscrypt](https://github.com/google/conscrypt)), so the APK stays small. While a game is running, ArmPlay frees its pictures and sits idle.
-
-Requires Android 11 or newer. Tested mainly on a Xiaomi phone held sideways with a Bluetooth controller.
+There are no libraries in it, only plain Android, so the APK is small. While a game is running, ArmPlay frees its pictures and sits idle.
 
 ## Phone setup (one time)
 
@@ -124,25 +122,3 @@ phone's battery. ArmPlay asks once for "phone" permission: it's only used to tel
   for every game passed, and any sideways drag moves the games.
 - Where you play (optional, Settings > Achievements): each session notes the rough area (about 1 km, kept on the phone);
   recaps get a "Where you play" page with your top places and a little map. "Forget my places" removes them all.
-
-## Privacy
-
-Everything ArmPlay keeps (play time, sessions, screenshots, your RetroAchievements sign-in, optional "Where you play" areas) stays on your phone. It talks to the internet only for box art (libretro thumbnails, Steam's CDN, SteamGridDB if you add a key) and RetroAchievements if you sign in.
-
-## Support
-
-If you like ArmPlay, you can support its development on [Ko-fi](https://ko-fi.com/holmwy). It is optional; the app never asks, and the link only sits in Settings.
-
-## Not affiliated
-
-ArmPlay isn't affiliated with or endorsed by any console maker, emulator, Steam/Valve, DroidDeck, GameNative or RetroAchievements. It doesn't include any games, BIOS files or emulators; it opens the ones you already have.
-
-## License
-
-Copyright (C) 2026 [holmwy123](https://github.com/holmwy123), the original creator of ArmPlay.
-
-GPL-3.0: you can use, change and share it; anything you share that is built on it must also be open source under the GPL. See [LICENSE](LICENSE).
-
-**Credit required:** if you share ArmPlay or a version built from it (a fork, a repo, a release), you must credit holmwy123 as the original creator, with a link to this repository, in your README or project page (and in the app's about/credits screen if it has one). This is an additional term under GPL-3.0 section 7(b); see [NOTICE](NOTICE).
-
-Third-party code keeps its own license: LibADB Android (GPL-3.0-or-later / Apache-2.0) and Conscrypt (Apache-2.0).

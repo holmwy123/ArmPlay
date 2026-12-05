@@ -4,3 +4,10 @@ app/build/
 local.properties
 .idea/
 *.iml
+# Discord's Social SDK: under Discord's own terms, so not in this repository (see README)
+DiscordSocialSdk-*.zip
+app/libs/discord_partner_sdk.aar
+app/src/main/cpp/discord/include/
+app/src/main/cpp/discord/lib/
+app/release/
+.cxx/

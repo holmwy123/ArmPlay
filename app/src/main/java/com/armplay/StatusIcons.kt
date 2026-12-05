@@ -27,6 +27,7 @@ object StatusIcons {
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val boldFace = Typeface.create(Typeface.SANS_SERIF, 900, false)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, 700, false) }
     private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.SANS_SERIF, 600, false) }
     private val path = Path(); private val rf = RectF()
@@ -49,28 +50,43 @@ object StatusIcons {
             rx -= 8 * u
         }
         if (s.pad >= 0) {
-            rx -= batW(u); battery(c, rx, cy, u, s.pad, s.padCharging, alpha); rx -= 3.5f * u
-            rx -= 16 * u; pad(c, rx + 8 * u, cy, u, alpha); rx -= 9 * u
+            // the controller\u2019s charge sits as a small number just above its icon (no second battery)
+            rx -= 16 * u; pad(c, rx + 8 * u, cy + 3 * u, u, alpha)
+            small.textSize = 8f * u; small.textAlign = Paint.Align.CENTER; small.alpha = alpha
+            small.color = if (s.padCharging) 0xFF34C759.toInt() else if (s.pad <= 20) 0xFFFF453A.toInt() else Color.WHITE; small.alpha = alpha
+            c.drawText(s.pad.toString(), rx + 8 * u, cy - 5.6f * u, small); small.color = Color.WHITE; small.textAlign = Paint.Align.LEFT
+            rx -= 9 * u
         }
         return rx
     }
 
-    fun batW(u: Float) = 27.4f * u
+    fun batW(u: Float) = 22.8f * u
     /** grey body, the level filled in, the number inside; red when low, green while charging */
-    fun battery(c: Canvas, x: Float, cy: Float, u: Float, pct: Int, chg: Boolean, alpha: Int = 255) {
-        val w = 25 * u; val h = 12.5f * u; val r = 4 * u; val top = cy - h / 2; val bot = cy + h / 2
+    fun battery(c: Canvas, x: Float, cy0: Float, u: Float, pct: Int, chg: Boolean, alpha: Int = 255) {
+        // the same height as the Wi-Fi fan beside it (its top is 5 units above the row's middle and its point 5.5 below)
+        val cy = cy0 + 0.25f * u
+        val w = 20.4f * u; val h = 10.5f * u; val r = 3.2f * u; val top = cy - h / 2; val bot = cy + h / 2
         rf.set(x, top, x + w, bot)
-        fill.color = DIM; fill.alpha = 0x59 * alpha / 255; c.drawRoundRect(rf, r, r, fill)
-        c.drawRoundRect(x + w + 0.9f * u, cy - h * 0.2f, x + w + 2.4f * u, cy + h * 0.2f, 0.8f * u, 0.8f * u, fill)
+        fill.color = 0xFFFFFFFF.toInt(); fill.alpha = 0x70 * alpha / 255; c.drawRoundRect(rf, r, r, fill)             // the empty part: a soft white
+        c.drawRoundRect(x + w + 0.8f * u, cy - h * 0.2f, x + w + 2.2f * u, cy + h * 0.2f, 0.7f * u, 0.7f * u, fill)
         val col = if (pct <= 20 && !chg) 0xFFFF453A.toInt() else if (chg) 0xFF34C759.toInt() else Color.WHITE
         val fw = w * pct.coerceIn(0, 100) / 100f
         c.save(); c.clipRect(x, top, x + fw, bot); fill.color = col; fill.alpha = alpha; c.drawRoundRect(rf, r, r, fill); c.restore()
-        text.textSize = 9.5f * u; text.textAlign = Paint.Align.CENTER
-        val s = pct.toString(); val ty = cy + 3.4f * u
-        if (col == Color.WHITE) {   // dark on the white part, white on the grey part
-            text.color = 0xFF101218.toInt(); text.alpha = alpha; c.save(); c.clipRect(x, top, x + fw, bot); c.drawText(s, x + w / 2, ty, text); c.restore()
-            text.color = Color.WHITE; text.alpha = alpha; c.save(); c.clipRect(x + fw, top, x + w, bot); c.drawText(s, x + w / 2, ty, text); c.restore()
-        } else { text.color = Color.WHITE; text.alpha = alpha; c.drawText(s, x + w / 2, ty, text) }
+        // like the phone\u2019s own: the number is always dark on the light battery, and bold
+        text.typeface = boldFace; text.textSize = 8.4f * u; text.textAlign = Paint.Align.CENTER
+        text.color = 0xFF0B0D12.toInt(); text.alpha = alpha
+        val num = pct.toString()
+        if (chg) {
+            // a tiny lightning bolt just left of the number while charging
+            val bw = 3.6f * u; val bh = 6.6f * u; val gap = 0.9f * u
+            val tw = text.measureText(num); val total = bw + gap + tw
+            val bx = x + w / 2 - total / 2; val by0 = cy - bh / 2
+            path.reset()
+            path.moveTo(bx + bw * 0.62f, by0); path.lineTo(bx + bw * 0.08f, by0 + bh * 0.58f); path.lineTo(bx + bw * 0.46f, by0 + bh * 0.58f)
+            path.lineTo(bx + bw * 0.32f, by0 + bh); path.lineTo(bx + bw * 0.94f, by0 + bh * 0.38f); path.lineTo(bx + bw * 0.54f, by0 + bh * 0.38f); path.close()
+            fill.color = 0xFF0B0D12.toInt(); fill.alpha = alpha; c.drawPath(path, fill)
+            c.drawText(num, bx + bw + gap + tw / 2, cy + 3f * u, text)
+        } else c.drawText(num, x + w / 2, cy + 3f * u, text)
         text.textAlign = Paint.Align.LEFT
     }
 
@@ -141,6 +157,17 @@ object StatusIcons {
         c.drawCircle(cx + 2.6f * u, cy + 0.9f * u, 1.05f * u, fill); c.drawCircle(cx + 4.6f * u, cy - 1.1f * u, 1.05f * u, fill)
         fill.xfermode = null
         c.restore()
+    }
+
+    /** battery level and charging from Android's battery broadcast (it arrives the moment a charger is plugged in or out) */
+    fun fromBroadcast(i: android.content.Intent?, s: Status) {
+        if (i == null) return
+        val lv = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (lv >= 0 && sc > 0) s.battery = (lv * 100f / sc).toInt().coerceIn(0, 100)
+        s.charging = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+    }
+    val BATTERY_ACTIONS get() = android.content.IntentFilter().apply {
+        addAction(android.content.Intent.ACTION_BATTERY_CHANGED); addAction(android.content.Intent.ACTION_POWER_CONNECTED); addAction(android.content.Intent.ACTION_POWER_DISCONNECTED)
     }
 
     fun airplaneOn(ctx: Context) = try { Settings.Global.getInt(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 } catch (_: Exception) { false }

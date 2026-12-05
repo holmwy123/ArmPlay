@@ -31,11 +31,15 @@ object Prefs {
     lateinit var p: SharedPreferences
     fun init(ctx: Context) { if (!::p.isInitialized) p = ctx.getSharedPreferences("armplay", Context.MODE_PRIVATE) }
 
+    /** where everything that isn't a game goes (saves, states, BIOS, emulator files): laid out like the ROMs folder, one folder per console */
+    var dataDir: String
+        get() = p.getString("dataDir", null) ?: (Environment.getExternalStorageDirectory().absolutePath + "/Game Data")
+        set(v) = p.edit().putString("dataDir", v).apply()
     var romDir: String
         get() = p.getString("romDir", null) ?: (Environment.getExternalStorageDirectory().absolutePath + "/ROMs")
         set(v) = p.edit().putString("romDir", v).apply()
     var layout: Int                 // 0 carousel, 1 row
-        get() = p.getInt("layout", 0)
+        get() = p.getInt("layout", 1)
         set(v) = p.edit().putInt("layout", v).apply()
     var sgdbKey: String
         get() = p.getString("sgdbKey", "") ?: ""
@@ -52,8 +56,23 @@ object Prefs {
     var pointerSpeed: Int           // mouse mode: 0 slow, 1 normal, 2 fast
         get() = p.getInt("pointerSpeed", 1)
         set(v) = p.edit().putInt("pointerSpeed", v).apply()
+    var mouseSystem: Boolean        // mouse mode as a real virtual mouse (with the wireless-debugging helper): works everywhere
+        get() = p.getBoolean("mouseSystem", true)
+        set(v) = p.edit().putBoolean("mouseSystem", v).apply()
+    var pcComputer: Boolean         // the My PC card shows a computer picture instead of Moonlight's icon
+        get() = p.getBoolean("pcComputer", false)
+        set(v) = p.edit().putBoolean("pcComputer", v).apply()
+    var libShelf: Boolean           // the Library as wooden shelves (one stack per console) instead of a flat grid
+        get() = p.getBoolean("libShelf", false)
+        set(v) = p.edit().putBoolean("libShelf", v).apply()
+    var libAngle: Boolean           // spines mode, but the cases turned a little so you see the front too (like cases held in a hand)
+        get() = p.getBoolean("libAngle", false)
+        set(v) = p.edit().putBoolean("libAngle", v).apply()
+    var libSpines: Boolean          // with shelves on: show each game by its spine (real case sizes); pick one to pull it out
+        get() = p.getBoolean("libSpines", false)
+        set(v) = p.edit().putBoolean("libSpines", v).apply()
     var cardShape: Int              // 0 tall (2:3), 1 square
-        get() = p.getInt("cardShape", 0)
+        get() = p.getInt("cardShape", 1)
         set(v) = p.edit().putInt("cardShape", v).apply()
     var boxCovers: Boolean          // false: plain artwork covers (default); true: real game boxes (console banner and all)
         get() = p.getBoolean("boxCovers", false)
@@ -70,12 +89,22 @@ object Prefs {
     var showHidden: Boolean
         get() = p.getBoolean("showHidden", false)
         set(v) = p.edit().putBoolean("showHidden", v).apply()
+    /** seconds ArmPlay\u2019s loading screen covers a DroidDeck game booting (its SteamOS menu and startup animation) */
+    var ddLoadSecs: Int
+        get() = p.getInt("ddLoadSecs", 30).coerceIn(10, 120)
+        set(v) = p.edit().putInt("ddLoadSecs", v.coerceIn(10, 120)).apply()
     var autoAndroidGames: Boolean
         get() = p.getBoolean("autoAndroidGames", true)
         set(v) = p.edit().putBoolean("autoAndroidGames", v).apply()
     var sort: Int
         get() = p.getInt("sort", 0)
         set(v) = p.edit().putInt("sort", v).apply()
+    var shelfTheme: Int             // the case library's shelf: 0 wood, 1 plain ArmPlay dark
+        get() = p.getInt("shelfTheme", 0)
+        set(v) = p.edit().putInt("shelfTheme", v).apply()
+    var shelfSort: Int              // the sort for the case library (Shelves / Spines / Angled): 1 = Newest system (one stack per console) is the default
+        get() = p.getInt("shelfSort", 1)
+        set(v) = p.edit().putInt("shelfSort", v).apply()
     var raUser: String              // RetroAchievements username
         get() = p.getString("raUser", "") ?: ""
         set(v) = p.edit().putString("raUser", v.trim()).apply()
@@ -93,6 +122,9 @@ object Prefs {
     var gamesOnOther: Boolean       // with a second screen (TV, monitor, dual-screen handheld): games open on it
         get() = p.getBoolean("gamesOnOther", true)
         set(v) = p.edit().putBoolean("gamesOnOther", v).apply()
+    var remote: Boolean             // with a second screen: ArmPlay runs on the big screen and the phone becomes a remote for it
+        get() = p.getBoolean("phoneRemote", false)
+        set(v) = p.edit().putBoolean("phoneRemote", v).apply()
     var bannerScreen: Boolean       // ...and it shows the game you're on, big
         get() = p.getBoolean("bannerScreen", true)
         set(v) = p.edit().putBoolean("bannerScreen", v).apply()
@@ -162,12 +194,26 @@ object DroidDeck {
     fun connected() = Prefs.p.getString("ddTree", null) != null
 
     /** games chosen in DroidDeck\u2019s own game picker (its \u201Ccreate shortcut\u201D screen): launch id -> name */
-    fun picked(): List<Pair<String, String>> =
-        (Prefs.p.getString("ddPicked", "") ?: "").lines().filter { it.contains('\t') }.map { it.substringBefore('\t') to it.substringAfter('\t') }
-    fun addPicked(id: String, name: String) {
-        val all = picked().filter { it.first != id } + (id to name)
-        Prefs.p.edit().putString("ddPicked", all.joinToString("\n") { it.first + "\t" + it.second.replace('\t', ' ').replace('\n', ' ') }).apply()
+    private fun parse(t: String) = t.lines().filter { it.contains('\t') }.map { it.substringBefore('\t') to it.substringAfter('\t') }
+    private fun mirror(): File? = try { File(App.ctx.filesDir, "dd-picked.txt") } catch (_: Exception) { null }
+    fun picked(): List<Pair<String, String>> {
+        val a = parse(Prefs.p.getString("ddPicked", "") ?: "")
+        val b = try { mirror()?.takeIf { it.exists() }?.readText()?.let { parse(it) } ?: emptyList() } catch (_: Exception) { emptyList() }
+        return (a + b).distinctBy { it.first }.filter { !isTool(it.second) }       // (kept in two places so nothing can lose them)
     }
+    /** false = that isn\u2019t a game (FEX, Proton and other tools DroidDeck lists) and was not added */
+    fun addPicked(id: String, name: String): Boolean {
+        if (isTool(name)) return false
+        val all = picked().filter { it.first != id } + (id to name)
+        val text = all.joinToString("\n") { it.first + "\t" + it.second.replace('\t', ' ').replace('\n', ' ') }
+        Prefs.p.edit().putString("ddPicked", text).commit()
+        try { mirror()?.writeText(text) } catch (_: Exception) {}
+        return true
+    }
+
+    /** DroidDeck\u2019s Steam library also holds the translation layer and runtimes it runs games with: not games, never listed */
+    private val toolRe = Regex("""(?i)^\s*(fex([\s_-]?emu)?(\s.*)?|proton([\s_-].*)?|steam\s+(linux\s+)?runtime.*|steam\s+linux.*|steamworks\s+common\s+redistributables|steamvr.*)\s*$""")
+    fun isTool(name: String) = toolRe.matches(name) || name.contains("FEX-Emu", true)
 
     /** what the last look found (Settings > Library > "Check DroidDeck") */
     @Volatile var report: List<String> = emptyList()
@@ -175,15 +221,29 @@ object DroidDeck {
     fun find(ctx: Context, out: MutableList<Game>) {
         val log = ArrayList<String>()
         val have = out.map { it.id }.toHashSet()
+        var n = 0
+        for ((id, name) in picked()) {                           // games you picked through DroidDeck itself (Settings > Library > Add a DroidDeck game): first, so nothing below can lose them
+            val num = id.toIntOrNull()
+            val gid = if (num != null) "steam:$num" else "dd:$id"
+            if (have.add(gid)) {
+                out.add(if (num != null) Game(gid, name, "steam", steamAppId = num) else Game(gid, name, "steam", titleId = id))
+                Prefs.setEmuOverride(gid, Emus.DROIDDECK.id); n++
+            }
+        }
+        log.add("Picked in DroidDeck: ${picked().size}" + picked().take(6).joinToString("") { "\n  \u2022 " + it.second })
+        try { findMore(ctx, out, log, have, n) } catch (e: Exception) { log.add("Couldn\u2019t read the rest of DroidDeck: $e"); report = log }
+    }
+
+    private fun findMore(ctx: Context, out: MutableList<Game>, log: ArrayList<String>, have: HashSet<String>, picked0: Int) {
         val steam = LinkedHashMap<Int, String>()                // app id -> name
         val added = ArrayList<Pair<String, String>>()           // launch id -> name
         val tree = Prefs.p.getString("ddTree", null)
         if (tree == null) log.add("Not connected (Settings > Library > DroidDeck games)")
         else try { readTree(ctx, android.net.Uri.parse(tree), steam, added, log) } catch (e: Exception) { log.add("Couldn\u2019t read DroidDeck: $e") }
         readCards(steam, log)
-        var n = 0
+        var n = picked0
         for ((id, name) in steam) {
-            if (id == 228980) continue                           // Steamworks Common Redistributables
+            if (id == 228980 || isTool(name)) continue           // Steamworks Common Redistributables, FEX, Proton...
             val gid = "steam:$id"
             if (have.add(gid)) {     // (a Steam game you added by hand keeps the app you chose for it)
                 out.add(Game(gid, name, "steam", steamAppId = id)); n++
@@ -192,19 +252,37 @@ object DroidDeck {
         }
         for ((id, name) in added) {
             val gid = "dd:$id"
-            if (have.add(gid)) { out.add(Game(gid, name, "steam", titleId = id)); Prefs.setEmuOverride(gid, Emus.DROIDDECK.id); n++ }
+            if (!isTool(name) && have.add(gid)) { out.add(Game(gid, name, "steam", titleId = id)); Prefs.setEmuOverride(gid, Emus.DROIDDECK.id); n++ }
         }
-        for ((id, name) in picked()) {                           // games you picked through DroidDeck itself (Settings > Library > Add a DroidDeck game)
-            val num = id.toIntOrNull()
-            val gid = if (num != null) "steam:$num" else "dd:$id"
+        // remember what was found: when DroidDeck can't be read for a moment (it is closed, or its storage isn't answering), the games stay instead of vanishing
+        val seen = LinkedHashMap<String, Pair<String, String>>()          // game id -> (kind, name)
+        for ((id, name) in steam) if (id != 228980 && !isTool(name)) seen["steam:$id"] = "s" to name
+        for ((id, name) in added) if (!isTool(name)) seen["dd:$id"] = "d" to name
+        val old = remembered()
+        var kept = 0
+        for ((gid, v) in old) if (gid !in seen && !isTool(v.second)) {
+            seen[gid] = v
             if (have.add(gid)) {
-                out.add(if (num != null) Game(gid, name, "steam", steamAppId = num) else Game(gid, name, "steam", titleId = id))
-                Prefs.setEmuOverride(gid, Emus.DROIDDECK.id); n++
+                out.add(if (v.first == "s") Game(gid, v.second, "steam", steamAppId = gid.removePrefix("steam:").toIntOrNull() ?: 0) else Game(gid, v.second, "steam", titleId = gid.removePrefix("dd:")))
+                if (Prefs.emuOverride(gid) == null) Prefs.setEmuOverride(gid, Emus.DROIDDECK.id); kept++
             }
         }
-        log.add("Picked in DroidDeck: ${picked().size}")
-        log.add("Found: ${steam.size} Steam games, ${added.size} added games ($n new to ArmPlay)")
+        if (seen.isNotEmpty()) remember(seen)
+        log.add("Found: ${steam.size} Steam games, ${added.size} added games ($n new to ArmPlay)" + if (kept > 0) "; $kept kept from last time (DroidDeck wasn\u2019t readable for them now)" else "")
         report = log
+    }
+
+    private fun cacheFile(): File? = try { File(App.ctx.filesDir, "dd-found.txt") } catch (_: Exception) { null }
+    private fun remembered(): Map<String, Pair<String, String>> {
+        val text = (Prefs.p.getString("ddFound", "") ?: "").ifEmpty { try { cacheFile()?.takeIf { it.exists() }?.readText() ?: "" } catch (_: Exception) { "" } }
+        val m = LinkedHashMap<String, Pair<String, String>>()
+        for (l in text.lines()) { val p = l.split('\t'); if (p.size == 3) m[p[0]] = p[1] to p[2] }
+        return m
+    }
+    private fun remember(m: Map<String, Pair<String, String>>) {
+        val text = m.entries.joinToString("\n") { it.key + "\t" + it.value.first + "\t" + it.value.second.replace('\t', ' ').replace('\n', ' ') }
+        Prefs.p.edit().putString("ddFound", text).commit()
+        try { cacheFile()?.writeText(text) } catch (_: Exception) {}
     }
 
     private val nameRe = Regex(""""name"\s+"([^"]+)"""", RegexOption.IGNORE_CASE)
@@ -274,6 +352,19 @@ object DroidDeck {
                 val id = shortcutIds.firstOrNull { k -> k.toULongOrNull()?.let { (it shr 32).toLong() == a32 || it.toLong() == a32 } == true }
                     ?: java.lang.Long.toUnsignedString((a32 shl 32) or 0x02000000L)
                 added.add(id to name)
+                // which store it came from, from what DroidDeck keeps about it (its program's path, launcher...)
+                val all = o.toString().lowercase()
+                val store = when {
+                    "epic games" in all || "epicgames" in all || "legendary" in all || "heroic" in all -> "Epic Games"
+                    "xboxgames" in all || "windowsapps" in all || "gamepass" in all || "xbox" in all -> "Xbox"
+                    "gog galaxy" in all || "gog.com" in all || "/gog" in all || "\\gog" in all -> "GOG"
+                    "ea games" in all || "origin" in all || "ea app" in all -> "EA"
+                    "ubisoft" in all || "uplay" in all -> "Ubisoft"
+                    "battle.net" in all -> "Battle.net"
+                    "itch" in all -> "itch.io"
+                    else -> null
+                }
+                if (store != null) Prefs.p.edit().putString("store:dd:$id", store).apply()
             }
         }
     }
@@ -289,6 +380,38 @@ object DroidDeck {
 }
 
 /** Finds every game: ROMs per console folder, Steam games you added, and Android games. */
+/**
+ * GameNative keeps its library (Steam, Epic, GOG, Amazon, EA, Ubisoft and your own games) in its private storage, which no other app can read.
+ * What it does offer is "Export for frontend" on each game: a small file named after the game (Hades.steam, Alan Wake.epic, My Game.pcgame...)
+ * holding the game's id. ArmPlay picks those files up from a GameNative folder in your games folder (or a PC folder), and starts each game in
+ * GameNative with its id and store.
+ */
+object GameNativeLib {
+    private val SOURCES = mapOf("steam" to "STEAM", "epic" to "EPIC", "gog" to "GOG", "amazon" to "AMAZON", "ea" to "EA", "ubisoft" to "UBISOFT", "pcgame" to "CUSTOM_GAME", "custom_game" to "CUSTOM_GAME")
+    private val STORE = mapOf("STEAM" to "Steam", "EPIC" to "Epic Games", "GOG" to "GOG", "AMAZON" to "Amazon", "EA" to "EA", "UBISOFT" to "Ubisoft", "CUSTOM_GAME" to "PC")
+    /** the folders looked in, inside your games folder */
+    val FOLDERS = listOf("GameNative", "gamenative", "PC", "pc", "Windows", "windows", "Steam", "steam")
+    fun find(out: MutableList<Game>) {
+        val have = out.map { it.id }.toHashSet()
+        val root = File(Prefs.romDir)
+        for (dn in FOLDERS) {
+            val d = File(root, dn); if (!d.isDirectory) continue
+            for (f in d.listFiles().orEmpty()) {
+                val src = SOURCES[f.extension.lowercase()] ?: continue
+                val id = try { f.readText().trim() } catch (_: Exception) { continue }
+                val num = id.toIntOrNull() ?: continue
+                val name = f.nameWithoutExtension.trim(); if (name.isEmpty()) continue
+                // a Steam game DroidDeck already brought in is the same game: kept once
+                val gid = if (src == "STEAM") "steam:$num" else "gn:${src}_$num"
+                if (!have.add(gid)) continue
+                out.add(Game(gid, name, "steam", steamAppId = if (src == "STEAM") num else 0, titleId = "$src:$num"))
+                Prefs.p.edit().putString("store:$gid", STORE[src] ?: "PC").apply()
+                if (Prefs.emuOverride(gid) == null) Prefs.setEmuOverride(gid, Emus.GAMENATIVE.id)
+            }
+        }
+    }
+}
+
 object Scanner {
     private val TAGS = Regex("""\s*[\(\[][^\)\]]*[\)\]]""")
     private val DUMP_ID = Regex("""^[0-9A-Fa-f]{16}(\.[0-9A-Fa-f]{1,8})?[\s._-]*""")
@@ -299,6 +422,7 @@ object Scanner {
         var n = file
         val dot = n.lastIndexOf('.'); if (dot > 0) n = n.substring(0, dot)
         if (n.endsWith(".nkit", true)) n = n.dropLast(5)
+        if (n.endsWith(".dec", true)) n = n.dropLast(4)          // a decrypted PS3 disc ("Game.dec.iso")
         n = TAGS.replace(n, "").replace('_', ' ').trim()
         n = DUMP_ID.replace(n, "")                         // "0004000000041700.00000002 Metroid..." (3DS title ID + version)
         n = RELEASE_NO.replace(n, "")                      // "0479 - New Super Mario Bros." (DS/GBA release number)
@@ -306,9 +430,18 @@ object Scanner {
         return if (n.isEmpty()) file else n
     }
 
+    /** a fresh ROMs folder: Internal storage > ROMs > one folder per console (and BIOS), so you know where each console's games go */
+    val STARTER = listOf("NES", "SNES", "N64", "GB", "GBC", "GBA", "DS", "3DS", "GameCube", "Wii", "Wii U", "Switch", "PS1", "PS2", "PSP", "Genesis", "Arcade")          // (BIOS, saves and the rest go in Game Data)
+    private fun starterFolders(root: File) {
+        try {
+            if (root.isDirectory && root.listFiles()?.any { it.isDirectory } == true) return          // already set up (yours stays exactly as it is)
+            for (n in STARTER) File(root, n).mkdirs()
+        } catch (_: Exception) { }
+    }
     fun scan(ctx: Context): MutableList<Game> {
         val out = ArrayList<Game>()
         val root = File(Prefs.romDir)
+        starterFolders(root)
         root.listFiles()?.forEach { dir ->
             if (!dir.isDirectory) return@forEach
             val sys = Systems.forFolder(dir.name) ?: return@forEach
@@ -325,6 +458,7 @@ object Scanner {
         }
         // DroidDeck's installed games (its Steam library and the games you added to it), if DroidDeck is installed
         if (Emus.DROIDDECK.installedPackage(ctx) != null) DroidDeck.find(ctx, out)
+        if (Emus.GAMENATIVE.installedPackage(ctx) != null) GameNativeLib.find(out)
         // your PC (Moonlight), once you've told ArmPlay its name
         if (Prefs.pcName.isNotBlank()) out.add(Game("pc:remote", "My PC", "pc", pkg = Emus.MOONLIGHT.installedPackage(ctx)))
         // installed Android games (Play Store category "Game"), emulators left out
@@ -344,7 +478,7 @@ object Scanner {
             }
         }
         val removed = Prefs.removed()
-        out.removeAll { it.id in removed }
+        out.removeAll { it.id in removed || DroidDeck.isTool(it.name) }          // translation layers and runtimes are never games
         out.forEach { Prefs.loadStats(it); Prefs.p.getString("name:${it.id}", null)?.let { n -> it.name = n } }
         return out
     }

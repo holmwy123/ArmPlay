@@ -56,7 +56,26 @@ object Adb {
     private val io = Executors.newCachedThreadPool { r -> Thread(r, "adb-io") }
     @Volatile private var mgr: Manager? = null
 
-    fun init(ctx: Context) { if (!::app.isInitialized) app = ctx.applicationContext }
+    fun init(ctx: Context) { if (!::app.isInitialized) { app = ctx.applicationContext; watchWifi() } }
+    // after a restart the phone usually isn't on Wi-Fi yet when ArmPlay's Home button helper starts, so that first try finds no Wi-Fi.
+    // So: whenever Wi-Fi comes up, try again (a few times: right after a restart Wireless debugging can take a while to answer)
+    private fun watchWifi() {
+        try {
+            val cm = app.getSystemService(ConnectivityManager::class.java)
+            val req = android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
+            cm.registerNetworkCallback(req, object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: android.net.Network) { if (paired && !ready()) retrySoon(0) }
+            })
+        } catch (_: Exception) { }
+    }
+    private var tries = 0
+    private val retry = Runnable { if (paired && !ready()) ensure() }
+    /** one more go a little later (one waiting at a time; up to 6 after Wi-Fi comes up, further apart each time) */
+    private fun retrySoon(n: Int) {
+        if (n == 0) tries = 0
+        if (tries >= 6 || ready() || !paired) return
+        main.removeCallbacks(retry); main.postDelayed(retry, if (tries == 0) 3000L else 8000L * tries); tries++
+    }
     val paired get() = Prefs.p.getBoolean("adbPaired", false)
     fun ready() = state == State.CONNECTED && mgr?.isConnected == true
     fun canWriteSecure() = ::app.isInitialized &&
@@ -99,7 +118,7 @@ object Adb {
             }
         } catch (_: Exception) {}
         val ok = try { m.connectTls(app, 8000) || m.isConnected } catch (_: Exception) { false }
-        if (!ok) { setState(State.FAILED); return false }
+        if (!ok) { setState(State.FAILED); retrySoon(1); return false }
         setState(State.CONNECTED)
         afterConnect()
         return true
@@ -134,6 +153,12 @@ object Adb {
                 .get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: Exception) { null }
     }
+    /** a shell command left running with its pipes open (the party's virtual controllers use `hid -`); null if not connected */
+    fun stream(cmd: String): io.github.muntashirakon.adb.AdbStream? {
+        val m = mgr ?: return null
+        if (!m.isConnected) return null
+        return try { m.openStream("shell:$cmd") } catch (_: Exception) { null }
+    }
     /** the same, off the main thread, with the answer back on it */
     fun run(cmd: String, done: ((String?) -> Unit)? = null) {
         io.execute { val r = exec(cmd); if (done != null) main.post { done(r) } }
@@ -141,6 +166,7 @@ object Adb {
 
     /** closes an app completely: stops it and takes it off the recent-apps screen (like swiping it away). Off the main thread. */
     fun closeApp(ctx: Context, pkg: String, done: (() -> Unit)? = null) {
+        if (pkg == PlayActivity.PKG) { PlayActivity.close(ctx); if (done != null) main.postDelayed(done, 700); return }          // a game ArmPlay plays itself
         io.execute {
             exec("am force-stop $pkg")
             exec("CLASSPATH=${ctx.applicationInfo.sourceDir} app_process /system/bin ${ShellMain::class.java.name} rmtask $pkg", 6000)
@@ -222,7 +248,7 @@ object Adb {
     }
 
     /** a minimal self-signed certificate ("CN=ArmPlay", 10 years), written out by hand so no extra library is needed */
-    private fun selfSigned(spki: ByteArray, key: PrivateKey): Certificate {
+    fun selfSigned(spki: ByteArray, key: PrivateKey): Certificate {
         fun len(n: Int): ByteArray = when {
             n < 0x80 -> byteArrayOf(n.toByte())
             n < 0x100 -> byteArrayOf(0x81.toByte(), n.toByte())

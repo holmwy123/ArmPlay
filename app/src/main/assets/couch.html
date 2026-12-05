@@ -1,0 +1,276 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ArmPlay Party</title>
+<!-- iPhone: Safari can't make a page full screen, but a page added to the Home Screen opens with no Safari bars at all -->
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ArmPlay Party">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:15px system-ui,sans-serif;overflow:hidden;touch-action:none}
+#v{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#msg{position:fixed;left:0;right:0;top:0;padding:12px 16px;background:#000a;z-index:9;text-align:center}
+#msg a{color:#8cf}
+.b{position:fixed;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:#fff3;border:2px solid #fff6;display:flex;align-items:center;justify-content:center;font-weight:700;touch-action:none;z-index:5}
+.b.on{background:#fffa;color:#000}
+.s{border-radius:50%;width:140px;height:140px;margin:-70px 0 0 -70px}
+.k{position:absolute;width:56px;height:56px;border-radius:50%;background:#fff6;left:42px;top:42px;pointer-events:none}
+.edit .b{outline:2px dashed #fc0}
+#land{position:fixed;inset:0;z-index:50;background:#0b0d12;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:14px}
+#land h1{margin:0;font-size:24px} #land p{margin:0;color:#aab;max-width:420px}
+#land a,#land button{display:block;width:100%;max-width:360px;padding:15px;border-radius:14px;font-size:17px;font-weight:700;text-decoration:none;color:#fff;border:0;background:#3d7bff}
+#land .alt{background:transparent;border:1.5px solid #fff6;font-weight:600}
+#bar{position:fixed;top:8px;right:8px;z-index:20;display:flex;gap:6px}
+#bar button,#panel button{background:#222c;color:#fff;border:1px solid #666;border-radius:8px;padding:8px 12px;font-size:14px}
+#panel{position:fixed;right:8px;top:52px;z-index:20;background:#111e;border:1px solid #555;border-radius:12px;padding:12px;width:260px;display:none}
+#panel label{display:block;margin:8px 0 2px;font-size:13px;color:#bbb}
+#panel input[type=range]{width:100%}
+#panel button{margin:6px 6px 0 0}
+</style></head><body>
+<canvas id="v"></canvas>
+<video id="mv" playsinline muted autoplay disableremoteplayback style="position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none"></video>
+<div id="land"><h1>Join the party</h1><p id="lp">Pick how you want to play.</p>
+ <a id="openapp" href="#">Open in ArmPlay</a>
+ <a id="openapp2" class="alt" href="#" style="font-size:14px;padding:10px">Didn&rsquo;t open? Try this link</a>
+ <a id="getapp" class="alt" href="https://github.com/holmwy123/armplay/releases/latest" target="_blank" rel="noopener" style="font-size:14px;padding:10px;display:none">Don&rsquo;t have ArmPlay? Download it (free, from GitHub)</a>
+ <a id="secure" class="alt" href="#">Watch in this browser</a>
+ <button id="ctrl" class="alt">Controller only (no picture)</button>
+ <p id="warn" style="font-size:12px">&ldquo;Watch in this browser&rdquo; opens a secure page your browser will warn about once (&ldquo;This connection is not private&rdquo;). That&rsquo;s expected: the party runs on the host&rsquo;s phone, not a website. On iPhone (Safari) tap <b>Show Details</b>, then <b>visit this website</b>, then <b>Visit Website</b>. On Android (Chrome) tap <b>Advanced</b>, then <b>Proceed</b>. Browsers only allow video and gamepads on secure pages.</p></div>
+<div id="fsTip" style="display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;background:#111e;border:1px solid #555;border-radius:14px;padding:10px 40px 10px 14px;font-size:14px;max-width:92vw;text-align:left">
+ <b>Full screen on iPhone:</b> tap <b>Share</b> <span style="font-size:16px">&#x2191;&#xFE0E;</span> (at the bottom), then <b>Add to Home Screen</b>, and open ArmPlay Party from your Home Screen. It opens without Safari&rsquo;s bars, and turns with your phone.
+ <button id="fsX" style="position:absolute;right:6px;top:6px;background:none;border:0;color:#fff;font-size:20px">&times;</button></div>
+<div id="ask" style="position:fixed;inset:0;z-index:70;background:#0b0d12;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center">
+ <h1 style="margin:0;font-size:24px">Join the party</h1>
+ <p style="margin:0;color:#aab;max-width:420px">Type the party code from the host&rsquo;s phone (the 8 letters and numbers in Party: Code to type).</p>
+ <input id="askCode" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" style="width:100%;max-width:360px;padding:14px;border-radius:12px;border:1.5px solid #fff6;background:#000;color:#fff;font-size:20px;text-align:center;letter-spacing:2px;-webkit-user-select:text;user-select:text">
+ <button id="askGo" style="width:100%;max-width:360px;padding:15px;border-radius:14px;font-size:17px;font-weight:700;color:#fff;border:0;background:#3d7bff">Join</button>
+ <p id="askErr" style="margin:0;color:#f88;min-height:20px"></p></div>
+<div id="msg">Connecting&hellip;</div>
+<div id="bar"><button id="gear">&#9881;</button></div>
+<div id="panel">
+ <label>Button size <span id="sv"></span></label><input id="scale" type="range" min="0.6" max="1.7" step="0.05">
+ <label>Opacity</label><input id="opac" type="range" min="0.15" max="1" step="0.05">
+ <button id="edit">Move buttons</button><button id="reset">Reset layout</button>
+ <button id="remap">Remap controller</button><button id="crop">Split view</button>
+ <button id="full">Full screen</button><button id="hide">Hide buttons</button>
+ <div id="pinfo" style="margin-top:8px;font-size:12px;color:#bbb"></div>
+</div>
+<script>
+"use strict";
+const q=new URLSearchParams(location.search); let token=q.get('session')||q.get('t')||'';
+const $=id=>document.getElementById(id), msg=$('msg'), cv=$('v'), cx=cv.getContext('2d');
+const secure=window.isSecureContext;
+// the picture through the browser's own video player (Media Source; on iPhone the "managed" kind): where WebCodecs isn't allowed (the
+// ordinary, not secure, page) the same H.264 stream is wrapped as fragmented MP4 here and fed to a <video>, kept right at its live edge
+const MS=window.ManagedMediaSource||window.MediaSource, useMse=!window.VideoDecoder&&!!MS;
+// ---- pad state: bit order = Android generic gamepad (A B C X Y Z L1 R1 L2 R2 Select Start Mode L3 R3)
+const BIT={A:0,B:1,X:3,Y:4,L1:6,R1:7,L2:8,R2:9,SEL:10,START:11,MODE:12,L3:13,R3:14};
+const touch={btn:0,hat:0,ax:[0,0,0,0]}, phys={btn:0,hat:0,ax:[0,0,0,0]};
+let ws=null, vd=null, w=0,h=0, crop=0, actx=null, nextT=0, lastSent='', lastT=0, haveKey=false, mapAsk=null;
+function say(t,html){msg.style.display=t?'block':'none'; if(t){html?msg.innerHTML=t:msg.textContent=t}}
+const android=/Android/i.test(navigator.userAgent), chosen=q.get('b')==='1';
+if(!secure||(android&&!chosen)){ $('land').style.display='flex'; $('openapp').style.display=android?'block':'none'; $('openapp2').style.display=android?'block':'none'; $('getapp').style.display=android?'block':'none';
+  $('openapp').href='armplay://couch?h='+location.hostname+'&t='+encodeURIComponent(token);
+  $('openapp2').href='intent://couch?h='+location.hostname+'&t='+encodeURIComponent(token)+'#Intent;scheme=armplay;package=com.armplay;end';
+  $('secure').href='https://'+location.hostname+':8443'+location.pathname+'?session='+encodeURIComponent(token)+'&b=1';
+  if(secure){ $('secure').onclick=e=>{e.preventDefault();$('land').style.display='none';connect()}; $('ctrl').style.display='none' }
+  if(!android) $('lp').textContent='For the picture, open the secure page (your browser will warn once).';
+  // a browser that can play the picture through its own video player (iPhone Safari 17.1+, most others): right here, no secure page, no warning
+  if(!secure&&useMse){ $('secure').onclick=e=>{e.preventDefault(); $('land').style.display='none'; wake(); connect()}; $('warn').style.display='none'; if(!android) $('lp').textContent='Pick how you want to play.'; } }
+// ---- Minecraft: the host has a world open, join it in one tap (opens Minecraft on this phone)
+function mcShow(m){let a=$('mcj'); if(!a){a=document.createElement('a'); a.id='mcj'; a.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:50;background:#3d7bff;color:#fff;padding:12px 20px;border-radius:24px;font:600 15px sans-serif;text-decoration:none;box-shadow:0 4px 18px #0008'; document.body.appendChild(a);}
+  if(!m){a.style.display='none'; return;}
+  a.href='minecraft://connect/?serverUrl='+location.hostname+'&serverPort='+(m.p||19132);
+  a.textContent='Join '+(m.h||'the host')+'\u2019s world \u201C'+m.w+'\u201D in Minecraft'; a.style.display='block';}
+// ---- connection
+function connect(){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?t='+encodeURIComponent(token));
+  ws.binaryType='arraybuffer';
+  ws.onopen=()=>{say(secure||useMse?'Connected. Waiting for the picture…':null); lastSent='';};
+  ws.onmessage=e=>{
+    if(typeof e.data==='string'&&e.data.indexOf('"mc"')===1){const j=JSON.parse(e.data); mcShow(j.mc); return;}
+    if(typeof e.data==='string'){const j=JSON.parse(e.data); w=j.w;h=j.h; cv.width=w;cv.height=h; try{vd&&vd.close()}catch(x){} vd=null; haveKey=false; mseReset();
+      $('pinfo').textContent='You are Player '+(j.slot+2)+' of '+j.players+(j.pads?'':'. The host has not turned on controllers yet.'); return;}
+    const d=new Uint8Array(e.data);
+    if(d[0]===1) video(d); else if(d[0]===2) audio(d);
+  };
+  ws.onclose=()=>{say('Disconnected. Reconnecting…'); haveKey=false; setTimeout(connect,1500)};
+}
+function sps(d){for(let i=0;i+5<d.length;i++){if(d[i]===0&&d[i+1]===0&&(d[i+2]===1||(d[i+2]===0&&d[i+3]===1))){const o=d[i+2]===1?i+3:i+4; if((d[o]&31)===7) return [d[o+1],d[o+2],d[o+3]];}} return null}
+function video(d){
+  if(useMse) return mseVideo(d);
+  if(!window.VideoDecoder) return;
+  const key=d[1]===1;
+  if(!vd){ if(!key) return; const s=sps(d); if(!s) return;
+    const hex=x=>x.toString(16).padStart(2,'0'), codec='avc1.'+hex(s[0])+hex(s[1])+hex(s[2]);
+    vd=new VideoDecoder({output:f=>{ if(crop===0) cx.drawImage(f,0,0,cv.width,cv.height); else {const hw=f.displayWidth/2,hh=f.displayHeight/2; cx.drawImage(f,(crop===2||crop===4)?hw:0,(crop>2)?hh:0,hw,hh,0,0,cv.width,cv.height)} f.close(); say(null)},
+      error:()=>{try{vd.close()}catch(e){} vd=null; haveKey=false; if(ws&&ws.readyState===1) ws.send('k')}});
+    vd.configure({codec,optimizeForLatency:true}); }
+  if(!haveKey&&!key) return; haveKey=true;
+  if(vd.decodeQueueSize>6&&!key) return;
+  let ts=0n; for(let i=0;i<8;i++) ts=(ts<<8n)|BigInt(d[2+i]);
+  try{vd.decode(new EncodedVideoChunk({type:key?'key':'delta',timestamp:Number(ts),data:d.subarray(10)}))}catch(e){}
+}
+// ---- fragmented MP4 for the video player: an init segment (from the stream's SPS / PPS), then one fragment per picture
+let ms=null, sb=null, mq=[], mseSeq=1, mseKey=false, msePend=null, mseOn=false, mseCleanT=0;
+const mv=$('mv');
+function bx(t,...ps){let n=8; for(const p of ps) n+=p.length; const o=new Uint8Array(n), dv=new DataView(o.buffer); dv.setUint32(0,n); for(let i=0;i<4;i++) o[4+i]=t.charCodeAt(i); let at=8; for(const p of ps){o.set(p,at); at+=p.length} return o}
+function u8(...a){return new Uint8Array(a)} function u16(v){return u8(v>>8&255,v&255)} function u32(v){return u8(v>>>24&255,v>>16&255,v>>8&255,v&255)}
+function cat(...ps){let n=0; for(const p of ps) n+=p.length; const o=new Uint8Array(n); let at=0; for(const p of ps){o.set(p,at); at+=p.length} return o}
+function nals(d){const out=[]; let i=0, st=-1; while(i+3<=d.length){ if(d[i]===0&&d[i+1]===0&&(d[i+2]===1||(d[i+2]===0&&i+3<d.length&&d[i+3]===1))){ const sc=d[i+2]===1?3:4; if(st>=0) out.push(d.subarray(st,i)); st=i+sc; i+=sc } else i++ } if(st>=0) out.push(d.subarray(st)); return out.map(n=>{let e=n.length; while(e>0&&n[e-1]===0) e--; return n.subarray(0,e)}).filter(n=>n.length)}
+function initSeg(sps,pps){
+  const avcC=bx('avcC',u8(1,sps[1],sps[2],sps[3],0xFF,0xE1),u16(sps.length),sps,u8(1),u16(pps.length),pps);
+  const avc1=bx('avc1',new Uint8Array(6),u16(1),new Uint8Array(16),u16(w),u16(h),u32(0x00480000),u32(0x00480000),u32(0),u16(1),new Uint8Array(32),u16(0x18),u16(0xFFFF),avcC);
+  const mat=cat(u32(0x10000),u32(0),u32(0),u32(0),u32(0x10000),u32(0),u32(0),u32(0),u32(0x40000000));
+  const stbl=bx('stbl',bx('stsd',u32(0),u32(1),avc1),bx('stts',u32(0),u32(0)),bx('stsc',u32(0),u32(0)),bx('stsz',u32(0),u32(0),u32(0)),bx('stco',u32(0),u32(0)));
+  const minf=bx('minf',bx('vmhd',u32(1),new Uint8Array(8)),bx('dinf',bx('dref',u32(0),u32(1),bx('url ',u32(1)))),stbl);
+  const mdia=bx('mdia',bx('mdhd',u32(0),u32(0),u32(0),u32(90000),u32(0),u16(0x55c4),u16(0)),bx('hdlr',u32(0),u32(0),new TextEncoder().encode('vide'),new Uint8Array(12),new TextEncoder().encode('VideoHandler\0')),minf);
+  const trak=bx('trak',bx('tkhd',u32(7),u32(0),u32(0),u32(1),u32(0),u32(0),new Uint8Array(8),u16(0),u16(0),u16(0),u16(0),mat,u32(w<<16),u32(h<<16)),mdia);
+  const mvhd=bx('mvhd',u32(0),u32(0),u32(0),u32(1000),u32(0),u32(0x10000),u16(0x100),new Uint8Array(10),mat,new Uint8Array(24),u32(2));
+  return cat(bx('ftyp',new TextEncoder().encode('isom'),u32(512),new TextEncoder().encode('isomiso2avc1mp41')),bx('moov',mvhd,trak,bx('mvex',bx('trex',u32(0),u32(1),u32(1),u32(0),u32(0),u32(0)))));
+}
+function frag(sample,t,dur,key){
+  const trun=(off)=>bx('trun',u32(0x000701),u32(1),u32(off),u32(dur),u32(sample.length),u32(key?0x02000000:0x01010000));
+  const hi=Math.floor(t/4294967296), lo=t>>>0;
+  const mk=off=>bx('moof',bx('mfhd',u32(0),u32(mseSeq)),bx('traf',bx('tfhd',u32(0x020000),u32(1)),bx('tfdt',u32(0x01000000),u32(hi),u32(lo)),trun(off)));
+  const moof=mk(mk(0).length+8); mseSeq++;
+  return cat(moof,bx('mdat',sample));
+}
+function mseReset(){ mseOn=false; mseKey=false; msePend=null; mq=[]; sb=null; try{ if(ms&&ms.readyState==='open') ms.endOfStream() }catch(e){} ms=null }
+function mseFeed(){ if(!sb||sb.updating||!mq.length) return; try{ sb.appendBuffer(mq.shift()) }catch(e){ mseReset(); if(ws&&ws.readyState===1) ws.send('k') } }
+function mseLive(){ // stay right behind the newest picture: a player that drifts back is a delay you feel
+  try{ const b=mv.buffered; if(!b.length) return; const end=b.end(b.length-1), behind=end-mv.currentTime;
+    // far behind (a stall, or the very start): jump to the newest picture. A little behind: play a touch faster until caught up, which
+    // can't be seen (jumping every time it fell 0.15 s behind was what made the picture hitch)
+    if(behind>1.0||mv.currentTime<b.start(b.length-1)) mv.currentTime=Math.max(b.start(b.length-1),end-0.08);
+    const rate=behind>0.5?1.4:behind>0.22?1.15:1.0; if(mv.playbackRate!==rate) mv.playbackRate=rate;
+    if(mv.paused) mv.play().catch(()=>{});
+    const now=performance.now(); if(now-mseCleanT>10000&&sb&&!sb.updating&&mv.currentTime>8){ mseCleanT=now; sb.remove(0,mv.currentTime-5) } }catch(e){} }
+function mseStart(sps,pps){
+  const codec='avc1.'+[sps[1],sps[2],sps[3]].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const type='video/mp4; codecs="'+codec+'"';
+  if(MS.isTypeSupported&&!MS.isTypeSupported(type)){ say('This browser can\u2019t play the picture ('+codec+')'); return false }
+  ms=new MS(); mv.disableRemotePlayback=true; mv.style.display='block'; cv.style.display='none';
+  const init=initSeg(sps,pps);
+  ms.addEventListener('sourceopen',()=>{ try{ sb=ms.addSourceBuffer(type); sb.mode='segments'; sb.addEventListener('updateend',mseFeed); mq.unshift(init); mseFeed() }catch(e){ say('The picture couldn\u2019t start: '+e.message) } });
+  mv.src=URL.createObjectURL(ms); mv.play().catch(()=>{});
+  mseOn=true; return true;
+}
+// iPhone in Safari (not opened from the Home Screen): once the picture is up, say how to get full screen (until closed)
+const ios=/iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1), standalone=!!navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+let fsShown=false; $('fsX').onclick=()=>{$('fsTip').style.display='none'; try{localStorage.setItem('couchFsTip','1')}catch(e){}};
+function fsTip(){ if(fsShown||!ios||standalone) return; fsShown=true; try{ if(localStorage.getItem('couchFsTip')) return }catch(e){} $('fsTip').style.display='block' }
+function mseVideo(d){
+  const key=d[1]===1;
+  let ts=0; for(let i=0;i<8;i++) ts=ts*256+d[2+i];
+  const parts=nals(d.subarray(10)); let sps=null, pps=null; const keep=[];
+  for(const n of parts){ const t=n[0]&31; if(t===7) sps=n; else if(t===8) pps=n; else if(t!==9) keep.push(n) }
+  if(!mseOn){ if(!key||!sps||!pps) return; if(!mseStart(sps,pps)) return }
+  if(!mseKey){ if(!key) return; mseKey=true }
+  let n=0; for(const k of keep) n+=4+k.length; const sample=new Uint8Array(n); const dv=new DataView(sample.buffer); let at=0;
+  for(const k of keep){ dv.setUint32(at,k.length); sample.set(k,at+4); at+=4+k.length }
+  const t90=Math.round(ts*0.09);
+  // each picture is sent when the next one arrives, so it knows how long it lasts (no gaps for the player to stall on)
+  if(msePend){ const dur=Math.max(1,Math.min(9000,t90-msePend.t)); mq.push(frag(msePend.s,msePend.t,dur,msePend.k)); if(mq.length>30) mq.splice(1,mq.length-10); mseFeed() }
+  msePend={s:sample,t:t90,k:key};
+  say(null); fsTip();
+}
+setInterval(()=>{ if(mseOn) mseLive() },100);
+// split view with the player: its picture copied into the canvas a quarter at a time (the canvas shows; the player keeps playing unseen)
+function mseCrop(){ if(!mseOn) return; if(crop===0){ mv.style.opacity='1'; cv.style.display='none'; return }
+  mv.style.opacity='0'; cv.style.display='block';
+  const vw=mv.videoWidth, vh=mv.videoHeight; if(vw&&vh){ if(cv.width!==vw){cv.width=vw; cv.height=vh}
+    const hw=vw/2, hh=vh/2; cx.drawImage(mv,(crop===2||crop===4)?hw:0,(crop>2)?hh:0,hw,hh,0,0,cv.width,cv.height) }
+  (mv.requestVideoFrameCallback?mv.requestVideoFrameCallback.bind(mv):requestAnimationFrame)(mseCrop) }
+$('crop').addEventListener('click',()=>setTimeout(()=>{ if(mseOn&&crop!==0) mseCrop(); else if(mseOn){ mv.style.opacity='1'; cv.style.display='none' } }));
+function audio(d){
+  if(!actx) return;
+  const n=(d.length-1)>>2, buf=new Int16Array(d.buffer.slice(d.byteOffset+1,d.byteOffset+1+n*4)), ab=actx.createBuffer(2,n,48000);
+  const l=ab.getChannelData(0), r=ab.getChannelData(1); for(let i=0;i<n;i++){l[i]=buf[2*i]/32768; r[i]=buf[2*i+1]/32768}
+  const src=actx.createBufferSource(); src.buffer=ab; src.connect(actx.destination);
+  const now=actx.currentTime; if(nextT<now+0.02||nextT>now+0.3) nextT=now+0.06;
+  src.start(nextT); nextT+=ab.duration;
+}
+function wake(){ try{ if(navigator.audioSession) navigator.audioSession.type='playback' }catch(e){}
+  if(!actx&&(window.AudioContext||window.webkitAudioContext)){actx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000,latencyHint:'interactive'})} if(actx&&actx.state==='suspended')actx.resume() }
+addEventListener('pointerdown',wake,{passive:true});
+// ---- touch controls (layout in % of the screen, saved in this browser)
+const DEF={A:[88,72],B:[95,58],X:[81,58],Y:[88,44],L1:[8,10],L2:[8,24],R1:[92,10],R2:[92,24],SEL:[42,92],START:[58,92],LS:[16,68],DP:[16,68]};
+const ids=['A','B','X','Y','L1','L2','R1','R2','SEL','START','LS'];
+let lay=JSON.parse(localStorage.getItem('couchLayout')||'{}'), scale=+(localStorage.getItem('couchScale')||1), opac=+(localStorage.getItem('couchOpac')||0.8), editing=false;
+const els={};
+function place(id){const e=els[id], p=lay[id]||DEF[id]; e.style.left=p[0]+'vw'; e.style.top=p[1]+'vh'; e.style.transform='scale('+scale+')'; e.style.opacity=opac}
+function mk(id){
+  const e=document.createElement('div'); e.className='b'+(id==='LS'?' s':''); e.id='b_'+id; e.textContent=id==='LS'?'':id; document.body.appendChild(e); els[id]=e;
+  if(id==='LS'){const k=document.createElement('div'); k.className='k'; e.appendChild(k); e.k=k}
+  let drag=null;
+  e.addEventListener('pointerdown',ev=>{ev.preventDefault(); e.setPointerCapture(ev.pointerId); wake();
+    if(editing){drag=true;return}
+    if(id==='LS'){stick(ev)} else {e.classList.add('on'); setBit(BIT[id],true)}});
+  e.addEventListener('pointermove',ev=>{
+    if(editing){ if(drag){ lay[id]=[ev.clientX/innerWidth*100,ev.clientY/innerHeight*100]; place(id)} return}
+    if(id==='LS'&&e.hasPointerCapture(ev.pointerId)) stick(ev)});
+  const up=ev=>{drag=null; if(editing) {localStorage.setItem('couchLayout',JSON.stringify(lay));return}
+    if(id==='LS'){touch.ax[0]=touch.ax[1]=0; e.k.style.transform=''} else {e.classList.remove('on'); setBit(BIT[id],false)}};
+  e.addEventListener('pointerup',up); e.addEventListener('pointercancel',up);
+  function stick(ev){const r=e.getBoundingClientRect(), c=[r.left+r.width/2,r.top+r.height/2], R=r.width/2;
+    let dx=(ev.clientX-c[0])/R, dy=(ev.clientY-c[1])/R; const l=Math.hypot(dx,dy); if(l>1){dx/=l;dy/=l}
+    touch.ax[0]=Math.round(dx*127); touch.ax[1]=Math.round(dy*127); e.k.style.transform='translate('+dx*40+'px,'+dy*40+'px)'}
+}
+function setBit(b,on){ if(on) touch.btn|=(1<<b); else touch.btn&=~(1<<b) }
+ids.forEach(id=>{mk(id); place(id)});
+function relayout(){ids.forEach(place)}
+$('scale').value=scale; $('opac').value=opac; $('sv').textContent=scale.toFixed(2);
+$('scale').oninput=e=>{scale=+e.target.value; $('sv').textContent=scale.toFixed(2); localStorage.setItem('couchScale',scale); relayout()};
+$('opac').oninput=e=>{opac=+e.target.value; localStorage.setItem('couchOpac',opac); relayout()};
+$('gear').onclick=()=>{const p=$('panel'); p.style.display=p.style.display==='block'?'none':'block'};
+$('edit').onclick=e=>{editing=!editing; document.body.classList.toggle('edit',editing); e.target.textContent=editing?'Done moving':'Move buttons'};
+$('reset').onclick=()=>{lay={}; localStorage.removeItem('couchLayout'); relayout()};
+$('crop').onclick=()=>{crop=(crop+1)%5; $('crop').textContent=crop?('Split view: '+['','top-left','top-right','bottom-left','bottom-right'][crop]):'Split view'};
+$('full').onclick=()=>{const d=document.documentElement; (d.requestFullscreen||d.webkitRequestFullscreen||function(){}).call(d)};
+let hidden=false; $('hide').onclick=()=>{hidden=!hidden; ids.forEach(i=>els[i].style.display=hidden?'none':'flex'); $('hide').textContent=hidden?'Show buttons':'Hide buttons'};
+// ---- physical controllers (needs the secure page) and keyboard
+let gmap=JSON.parse(localStorage.getItem('couchMap')||'null')||{0:'A',1:'B',2:'X',3:'Y',4:'L1',5:'R1',6:'L2',7:'R2',8:'SEL',9:'START',10:'L3',11:'R3',16:'MODE'};
+const MAPNAMES=['A','B','X','Y','L1','R1','L2','R2','SEL','START','L3','R3'];
+$('remap').onclick=()=>{ if(!navigator.getGamepads){say('Controllers need the secure page',false);return} mapAsk={i:0,m:{}}; say('Press the controller button for '+MAPNAMES[0]+' (or move on with Escape)') };
+addEventListener('keydown',e=>{if(e.key==='Escape'&&mapAsk){mapAsk=null;say(null)}});
+const KEYS={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r',z:'A',x:'B',a:'X',s:'Y',q:'L1',w:'R1',Enter:'START',Shift:'SEL'}; const held={};
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT') return; if(KEYS[e.key]){held[KEYS[e.key]]=1;e.preventDefault()}});          // (not while typing: a, s, q, w, x, z, Enter are buttons only for a keyboard playing) addEventListener('keyup',e=>{delete held[KEYS[e.key]]});
+function dz(v){return Math.abs(v)<0.12?0:Math.round(v*127)}
+function poll(){
+  phys.btn=0; phys.hat=0; phys.ax=[0,0,0,0]; let dx=0,dy=0;
+  for(const k in held){ if(BIT[k]!==undefined) phys.btn|=1<<BIT[k]; }
+  dx=(held.r?1:0)-(held.l?1:0); dy=(held.d?1:0)-(held.u?1:0);
+  const gps=navigator.getGamepads?navigator.getGamepads():[]; let gp=null; for(const g of gps){if(g&&g.connected){gp=g;break}}
+  if(gp){
+    if(mapAsk){ for(let i=0;i<gp.buttons.length;i++){ if(gp.buttons[i].pressed&&!mapAsk.down){ mapAsk.down=true; mapAsk.m[i]=MAPNAMES[mapAsk.i++];
+        if(mapAsk.i>=MAPNAMES.length){gmap=mapAsk.m; gmap[16]='MODE'; localStorage.setItem('couchMap',JSON.stringify(gmap)); mapAsk=null; say('Controller buttons saved'); setTimeout(()=>say(null),1500)} else say('Press the controller button for '+MAPNAMES[mapAsk.i]) } }
+      if(!gp.buttons.some(b=>b.pressed)&&mapAsk) mapAsk.down=false; }
+    else {
+      for(let i=0;i<gp.buttons.length;i++) if(gp.buttons[i].pressed&&gmap[i]) phys.btn|=1<<BIT[gmap[i]];
+      if(gp.buttons[14]&&gp.buttons[14].pressed)dx=-1; if(gp.buttons[15]&&gp.buttons[15].pressed)dx=1;
+      if(gp.buttons[12]&&gp.buttons[12].pressed)dy=-1; if(gp.buttons[13]&&gp.buttons[13].pressed)dy=1;
+      phys.ax=[dz(gp.axes[0]||0),dz(gp.axes[1]||0),dz(gp.axes[2]||0),dz(gp.axes[3]||0)];
+      $('pinfo').dataset.gp=gp.id; }
+  }
+  phys.hat=dx===0&&dy<0?1:dx>0&&dy<0?2:dx>0&&dy===0?3:dx>0&&dy>0?4:dx===0&&dy>0?5:dx<0&&dy>0?6:dx<0&&dy===0?7:dx<0&&dy<0?8:0;
+  const m=new Uint8Array(7), btn=touch.btn|phys.btn, hat=phys.hat||touch.hat; m[0]=btn&255; m[1]=(btn>>8)&127; m[2]=hat;
+  for(let i=0;i<4;i++){const a=Math.abs(phys.ax[i])>Math.abs(touch.ax[i])?phys.ax[i]:touch.ax[i]; m[3+i]=Math.max(-127,Math.min(127,a))&255}
+  const key=m.join(','), now=performance.now();
+  if(ws&&ws.readyState===1&&(key!==lastSent||now-lastT>100)){ws.send(m);lastSent=key;lastT=now}
+}
+setInterval(poll,16);   // 60 Hz and a bit
+function start(){ if(secure&&(!android||chosen)) connect(); else if(!secure) $('ctrl').onclick=()=>{$('land').style.display='none'; say(useMse?null:'Controller only: no picture on this page. Use ArmPlay or the secure page to watch.'); wake(); connect()} }
+// a link from an earlier party (a Home Screen app is kept from one party to the next): this party's code is asked for, and the page
+// carries on with it. The same icon works at every party the host's phone runs on the same network (the address stays the same)
+function ask(){ $('ask').style.display='flex'; $('askCode').focus();
+  $('askGo').onclick=()=>{ const c=$('askCode').value.replace(/[^A-Za-z0-9]/g,'').slice(-8); if(c.length!==8){$('askErr').textContent='The code is 8 letters and numbers'; return}
+    fetch('/check?t='+encodeURIComponent(c)).then(r=>{ if(r.ok){ token=c; history.replaceState(null,'','/join?session='+c); $('ask').style.display='none'; fixLinks(); start() } else $('askErr').textContent='That isn\u2019t this party\u2019s code' }).catch(()=>$('askErr').textContent='Can\u2019t reach the host. Are you on its Wi-Fi?') } }
+function fixLinks(){ $('openapp').href='armplay://couch?h='+location.hostname+'&t='+encodeURIComponent(token);
+  $('openapp2').href='intent://couch?h='+location.hostname+'&t='+encodeURIComponent(token)+'#Intent;scheme=armplay;package=com.armplay;end';
+  if(!(secure||useMse)||!$('secure').onclick) $('secure').href='https://'+location.hostname+':8443'+location.pathname+'?session='+encodeURIComponent(token)+'&b=1' }
+if(!token) ask(); else fetch('/check?t='+encodeURIComponent(token)).then(r=>{ if(r.ok) start(); else ask() }).catch(()=>start());
+// no picture a few seconds after connecting: say why (rather than "waiting" for ever), and a tap starts a player the browser held back
+setTimeout(()=>{ if(ws&&ws.readyState===1&&msg.style.display!=='none'&&/Waiting/.test(msg.textContent)) say(useMse?(mseOn?'The picture is arriving but not playing yet: tap the screen.':'No picture yet. Is the host sharing its screen?'):'This browser can\u2019t show the picture on this page.') },6000);
+addEventListener('pointerdown',()=>{ if(mseOn&&mv.paused) mv.play().catch(()=>{}) },{passive:true});
+</script></body></html>

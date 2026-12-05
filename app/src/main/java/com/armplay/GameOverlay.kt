@@ -35,11 +35,18 @@ class LoadingCover(private val svc: AccessibilityService) {
     private var wm: WindowManager? = null
     private var pkg: String? = null
     private var shownAt = 0L; private var seenAt = 0L; private var lastBusy = 0L
+    private var hold = 0L                       // > 0: stay up exactly this long (DroidDeck boots SteamOS first, which gives no sign of the game being ready)
+
+    companion object {
+        /** what DroidDeck\u2019s windows did during the last launch (shown in Settings > Library > Check DroidDeck) */
+        @Volatile var winLog: List<String> = emptyList()
+    }
 
     fun showing() = view != null
 
-    fun show(title: String, sub: String, art: Bitmap?, gamePkg: String?, displayId: Int) {
+    fun show(title: String, sub: String, art: Bitmap?, gamePkg: String?, displayId: Int, holdMs: Long = 0L) {
         hide(false)
+        hold = holdMs; if (holdMs > 0) winLog = emptyList()
         val dctx: Context = if (displayId == Display.DEFAULT_DISPLAY) svc else try {
             val d = (svc.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).getDisplay(displayId)
             if (d != null) svc.createWindowContext(d, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null) else svc
@@ -65,12 +72,23 @@ class LoadingCover(private val svc: AccessibilityService) {
         if (view == null) return
         val p = e.packageName?.toString() ?: return
         val now = SystemClock.uptimeMillis()
-        if (p == pkg) { if (seenAt == 0L) seenAt = now; lastBusy = now; return }
+        if (p == pkg) {
+            if (seenAt == 0L) seenAt = now; lastBusy = now
+            if (hold > 0 && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && winLog.size < 14)
+                winLog = winLog + ("+%.1fs  %s".format((now - shownAt) / 1000f, e.className ?: "?"))
+            return
+        }
         // ArmPlay in front again for a moment (the emulator hopping between its own screens): not ready yet, keep waiting
         if (p == svc.packageName && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) { seenAt = 0L; lastBusy = now; return }
         // the phone asks something ("Open Dolphin?", a permission): get out of the way so you can answer
-        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != svc.packageName && p != "com.android.systemui" &&
-            now - shownAt > 400 && (p.contains("securitycenter") || p.contains("permissioncontroller") || p.contains("packageinstaller"))) hide(true)
+        // (each phone maker names its own: Xiaomi's security centre, ColorOS / OxygenOS safe centre, Samsung's, Android's own "open with" chooser...)
+        val asks = p.contains("security") || p.contains("permission") || p.contains("packageinstaller") || p.contains("safecenter") ||
+            p.contains("lbe.security") || p.contains("oplus") || p.contains("coloros") || p == "android"
+        val cls = e.className?.toString().orEmpty()
+        val dialogLike = cls.contains("Dialog", true) || cls.contains("Alert", true) || cls.contains("Permission", true) || cls.contains("Grant", true) || cls.contains("Resolver", true) || cls.contains("Chooser", true)
+        // and any other app's window that pops up before the game has shown at all (the game can't be starting if something else is in front)
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != svc.packageName && p != "com.android.systemui" && !p.contains("inputmethod") && !p.contains("keyboard") &&
+            now - shownAt > 400 && (asks || dialogLike || (seenAt == 0L && now - shownAt > 1500))) hide(true)
     }
 
     private val check = object : Runnable {
@@ -78,6 +96,7 @@ class LoadingCover(private val svc: AccessibilityService) {
             if (view == null) return
             val now = SystemClock.uptimeMillis()
             val done = when {
+                hold > 0 -> now - shownAt > hold
                 now - shownAt > 15_000 -> true                                       // never longer than this
                 pkg == null -> now - shownAt > 2500
                 seenAt == 0L -> false                                               // the game's window isn't up yet
@@ -122,7 +141,7 @@ class LoadingCover(private val svc: AccessibilityService) {
                 p.shader = LinearGradient(0f, h * 0.35f, 0f, h, 0x00000000, 0xF2000000.toInt(), Shader.TileMode.CLAMP)
                 cv.drawRect(0f, 0f, w, h, p); p.shader = null
             }
-            val u = min(w, h) / 360f
+            val u = min(h / 360f, w / 640f)
             p.color = Color.WHITE; p.typeface = heavyTf; p.textAlign = Paint.Align.CENTER; p.textSize = 30 * u
             var t = title; while (t.length > 4 && p.measureText(t) > w - 80 * u) t = t.dropLast(2)
             if (t != title) t = t.trimEnd() + "…"
